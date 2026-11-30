@@ -4,7 +4,17 @@ Help Center has its own application version in `manifest.json`. Update that
 version for Help Center releases, including changes to its backend module.
 TA Payment's version in the root `package.json` belongs to the host app.
 
-## 0.1.0 — In development
+## 0.2.0
+
+- Added paginated/searchable case queues, category/priority filters and agent transfer.
+- Added case causes, public resolution summaries, requester ratings, activity and FAQ drafts.
+- Added staff reports, shared incident notices and reviewed-source starter drafts.
+- Added role-specific guided help using the existing tour engine.
+- Added image crop, permanent redaction and arrows before secure upload.
+- Added measured rendering for long chats and readiness/load/proxy/restore checks.
+- Retained sent cases and messages indefinitely as requested.
+
+## 0.1.0
 
 - Added support requests, live chat, read receipts, typing indicators, and retry.
 - Opened Help Center in a separate browser tab with its own full-screen inbox.
@@ -26,4 +36,5 @@ TA Payment's version in the root `package.json` belongs to the host app.
   that was sent and never exposes private runbooks in requester messages.
 - Added Thai/English interfaces and support for the host's themes.
 
-This release has not been deployed.
+Rollout status is tracked by the Git deployment workflow. Local verification
+uses synthetic accounts and an isolated test database.

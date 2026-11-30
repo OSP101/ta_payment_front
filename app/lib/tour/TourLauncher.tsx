@@ -58,6 +58,13 @@ export default function TourLauncher({
       setUnseen(false);
       return;
     }
+    try {
+      const requested=JSON.parse(sessionStorage.getItem("support-requested-tour")??"null");
+      if(requested?.key===tour.key&&requested.path===pathname&&requested.expires>Date.now()){
+        const timer=setTimeout(()=>{sessionStorage.removeItem("support-requested-tour");autoStarted.current=true;launch();},1200);return()=>clearTimeout(timer);
+      }
+      if(requested&&requested.expires<=Date.now())sessionStorage.removeItem("support-requested-tour");
+    }catch{/* The ordinary tour button remains usable. */}
     let seen = false;
     try {
       seen = localStorage.getItem(seenPrefix + tour.key) !== null;
@@ -72,7 +79,7 @@ export default function TourLauncher({
       const t = setTimeout(launch, 1200);
       return () => clearTimeout(t);
     }
-  }, [tour, autoStartKey, launch]);
+  }, [tour, autoStartKey, launch, pathname]);
 
   if (!tour) return null;
 

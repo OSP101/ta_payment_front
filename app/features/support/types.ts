@@ -1,7 +1,7 @@
 import { msg } from "../../lib/i18n/core";
 
 export interface SupportMeta { desk: boolean; admin: boolean }
-export interface Ticket { id: string; requester_id: string; requester: string; title: string; context_path: string; status: string; assignee_id: string | null; assignee: string; updated_at: string; preview: string; unread: number }
+export interface Ticket { category: string; priority: string; id: string; requester_id: string; requester: string; title: string; context_path: string; status: string; assignee_id: string | null; assignee: string; updated_at: string; preview: string; unread: number }
 export interface Attachment { id: string; filename: string; mime: string; size: number }
 export interface Reply { id: string; sender: string; body: string; deleted: boolean }
 export interface Reaction { emoji: string; count: number; mine: boolean }

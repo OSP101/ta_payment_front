@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import useSWRInfinite from "swr/infinite";
+import { CasePanel, IncidentBanner, categories, priorities, type CaseDetails } from "./SupportOperations";
 import Link from "next/link";
 import { ArrowLeft, BookOpen, CheckCheck, FileText, LoaderCircle, MessageCircle, Send, ShieldCheck, X, Search, SquarePen, Info, Reply, Smile, MoreHorizontal, Pencil, Trash2, Download, ZoomIn, ImagePlus, CircleCheck, MessagesSquare } from "lucide-react";
 import { api, apiUrl, errMessage } from "../../lib/api";
@@ -11,6 +13,8 @@ import type { Attachment, Draft, Message, MessagePage, PendingMessage, Ticket } 
 import { statuses } from "./types";
 import styles from "./support.module.css";
 import SupportHeader from "./SupportHeader";
+import SupportImageEditor from "./SupportImageEditor";
+import VirtualMessages from "./VirtualMessages";
 import { AdviceCard, AdvicePicker, KnowledgeSuggestions } from "./SupportKnowledge";
 import { defaultAudience } from "../../lib/docs/audience";
 
@@ -19,21 +23,28 @@ export default function SupportWorkspace({ ticketId }: { ticketId?: string }) {
  const [tab, setTab] = useState<"own" | "desk">("own"); const [creating, setCreating] = useState(false); const [filter, setFilter] = useState("");
  useEffect(() => { if (ticketId) s.select(ticketId); }, [ticketId, s.select]);
  useEffect(() => { if (s.meta?.desk) setTab("desk"); }, [s.meta?.desk]);
- const list = tab === "desk" ? s.queue : s.tickets;
- const selectedTicket = [...s.queue, ...s.tickets].find(item => item.id === s.selected);
+ const [statusFilter,setStatusFilter]=useState("");const [ownerFilter,setOwnerFilter]=useState("");const [categoryFilter,setCategoryFilter]=useState("");const [priorityFilter,setPriorityFilter]=useState("");const [search,setSearch]=useState("");
+ useEffect(()=>{const timer=setTimeout(()=>setSearch(filter),250);return()=>clearTimeout(timer);},[filter]);
+ const params=new URLSearchParams({desk:tab==="desk"?"1":"0",q:search,status:statusFilter,owner:ownerFilter,category:categoryFilter,priority:priorityFilter});
+ const pages=useSWRInfinite<{tickets:Ticket[];next:string}>((index,previous)=>s.meta&&!(index&& !previous?.next)?["support-pages",s.me.id,apiUrl(""),params.toString(),index?previous.next:""]:null,([,,,query,cursor]:string[])=>api.get(`/support/cases?${query}&cursor=${encodeURIComponent(cursor)}`),{refreshInterval:5000,onError:()=>{}});
+ const list=[...new Map((pages.data??[]).flatMap(p=>p.tickets).map(v=>[v.id,v])).values()];
+ const selectedTicket = [...list,...s.queue, ...s.tickets].find(item => item.id === s.selected);
  return <main className={styles.workspace}>
-  <SupportHeader/>
+  <SupportHeader/><IncidentBanner/>
   <div className={`${styles.inbox} ${s.selected || creating ? styles.hasThread : ""}`}>
    <aside className={styles.rail} aria-label={t("ศูนย์ช่วยเหลือ")}><button className={styles.railActive} title={t("บทสนทนา")} onClick={() => { s.select(""); setCreating(false); window.history.replaceState(null,"","/support"); }}><MessagesSquare size={24}/></button><button title={t("เริ่มสอบถาม")} onClick={() => setCreating(true)}><SquarePen size={23}/></button><Link href={`/docs/${defaultAudience(s.me)}`} target="_blank" rel="noopener noreferrer" title={t("เปิดคู่มือในแท็บใหม่")}><BookOpen size={23}/></Link><Link href="/support/knowledge" title={t("ค้นหาวิธีแก้ปัญหา")}><Search size={23}/></Link>{s.meta?.desk&&<Link href="/support/runbooks" title={t("คู่มือเจ้าหน้าที่")}><ShieldCheck size={23}/></Link>}<span className={styles.railProfile}>{s.me.first_name?.slice(0,1)}</span></aside>
    <aside className={styles.sidebar} aria-label={t("รายการเรื่อง")}>
     <div className={styles.listHeading}><h2>{t("แชต")}</h2><button className={styles.iconButton} aria-label={t("สอบถาม / แจ้งปัญหา")} title={t("สอบถาม / แจ้งปัญหา")} onClick={() => setCreating(true)}><SquarePen size={22}/></button></div>
     {s.meta?.desk && <div className={styles.tabs}><button aria-pressed={tab === "own"} onClick={() => setTab("own")}>{t("เรื่องของฉัน")}</button><button aria-pressed={tab === "desk"} onClick={() => setTab("desk")}>{t("คิวเจ้าหน้าที่")}</button></div>}
     <input className={styles.search} aria-label={t("ค้นหาเรื่อง")} placeholder={t("ค้นหาเรื่อง…")} value={filter} onChange={e => setFilter(e.target.value)} />
+    <div className={styles.queueFilters}><select aria-label={t("กรองสถานะ")} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="">{t("ทุกสถานะ")}</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{t(v)}</option>)}</select><select aria-label={t("กรองหมวดปัญหา")} value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="">{t("ทุกหมวด")}</option>{Object.entries(categories).map(([k,v])=><option key={k} value={k}>{t(v)}</option>)}</select>{s.meta?.desk&&<><select aria-label={t("กรองผู้รับผิดชอบ")} value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="">{t("เจ้าหน้าที่ทั้งหมด")}</option><option value="mine">{t("รับผิดชอบโดยฉัน")}</option><option value="unassigned">{t("ยังไม่มอบหมาย")}</option></select><select aria-label={t("กรองความเร่งด่วน")} value={priorityFilter} onChange={e=>setPriorityFilter(e.target.value)}><option value="">{t("ทุกความเร่งด่วน")}</option>{Object.entries(priorities).map(([k,v])=><option key={k} value={k}>{t(v)}</option>)}</select></>}</div>
+    {pages.error&&<p role="alert" className={styles.error}>{errMessage(pages.error)}<button onClick={()=>void pages.mutate()}>{t("ลองใหม่")}</button></p>}
     {s.loading && <p role="status" className={styles.empty}>{t("กำลังโหลดเรื่อง…")}</p>}
     {!!s.error && <div className={styles.error} role="alert">{t("โหลดเรื่องไม่สำเร็จ")} <button onClick={s.refresh}>{t("ลองใหม่")}</button></div>}
-    <div className={styles.ticketList}>{list.filter(item => `${item.title} ${item.requester}`.toLowerCase().includes(filter.toLowerCase())).map(ticket => <button key={ticket.id} className={`${styles.ticketRow} ${ticket.id === s.selected ? styles.active : ""}`} onClick={() => { s.select(ticket.id); setCreating(false); window.history.replaceState(null, "", `/support/tickets/${ticket.id}`); }}>
+    <div className={styles.ticketList}>{list.map(ticket => <button key={ticket.id} className={`${styles.ticketRow} ${ticket.id === s.selected ? styles.active : ""}`} onClick={() => { s.select(ticket.id); setCreating(false); window.history.replaceState(null, "", `/support/tickets/${ticket.id}`); }}>
      <span className={styles.avatar} aria-hidden>{ticket.requester.slice(0,1)}</span><div className={styles.ticketCopy}><div className={styles.row}><strong>{ticket.title}</strong>{ticket.unread > 0 && <b className={styles.badge}>{ticket.unread}</b>}</div><span>{tab === "desk" ? `${ticket.requester} · ` : ""}{ticket.preview || t("ยังไม่มีข้อความ")}</span><small>{t(statuses[ticket.status])}</small></div>
     </button>)}</div>
+    {pages.data?.at(-1)?.next&&<button className={styles.loadMore} disabled={pages.isValidating} onClick={()=>void pages.setSize(pages.size+1)}>{t("โหลดเรื่องเพิ่มเติม")}</button>}
     {s.meta?.admin && <Agents />}
    </aside>
    <section className={styles.threadArea}>
@@ -58,6 +69,7 @@ export function NewTicket({ done }: { done: (id: string) => void }) {
 const emptyDraft: Draft = { body: "", attachments: [] };
 export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: string; ticket?: Ticket; compact?: boolean }) {
  const s = useSupport(); const { t } = useI18n(); const [internal, setInternal] = useState(false); const adviceDialog=useRef<HTMLDialogElement>(null);
+ const [editingImage,setEditingImage]=useState<File|null>(null);const editInput=useRef<HTMLInputElement>(null);
  const draftKey = `${ticketId}:${internal ? "internal" : "public"}`; const draft = s.drafts[draftKey] ?? emptyDraft;
  const [older, setOlder] = useState<Message[]>([]); const [details, setDetails] = useState(false); const [searching,setSearching]=useState(false); const [query,setQuery]=useState(""); const [results,setResults]=useState<Message[] | null>(null); const [searchBusy,setSearchBusy]=useState(false); const [searchMore,setSearchMore]=useState(false); const [emojiOpen,setEmojiOpen]=useState(false); const [more, setMore] = useState<boolean | undefined>(); const [loadingOld, setLoadingOld] = useState(false);
  const [upload, setUpload] = useState<number | null>(null); const [error, setError] = useState(""); const [newBelow, setNewBelow] = useState(false); const [atBottom, setAtBottom] = useState(true);
@@ -92,7 +104,9 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
   acknowledge(); window.addEventListener("focus", acknowledge); document.addEventListener("visibilitychange", acknowledge);
   return () => { window.removeEventListener("focus", acknowledge); document.removeEventListener("visibilitychange", acknowledge); };
  }, [lastSeq, atBottom, ticketId, s.refresh]);
- const item = ticket ?? [...s.queue, ...s.tickets].find(v => v.id === ticketId);
+ const caseDetail=useSWR<CaseDetails>(["support-case",s.me.id,apiUrl(""),ticketId],()=>api.get(`/support/cases/${ticketId}`),{refreshInterval:5000,onError:()=>{}});
+ useEffect(()=>{void caseDetail.mutate();},[s.version,caseDetail.mutate]);
+ const item = caseDetail.data?.ticket ?? ticket ?? [...s.queue, ...s.tickets].find(v => v.id === ticketId);
  const updateDraft = (next: Partial<Draft>) => { s.saveDraft(draftKey, { ...draft, ...next }); if (!internal && next.body) s.sendTyping(ticketId); };
  const deliver = useCallback(async (pending: PendingMessage) => {
   s.setPending(ticketId, list => list.map(m => m.client_id === pending.client_id ? { ...m, delivery: "sending", error: undefined } : m));
@@ -121,7 +135,8 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
   <header className={styles.threadHeader}><span className={styles.avatar} aria-hidden>{item?.requester?.slice(0,1) ?? "?"}</span><div className={styles.threadTitle}><h2>{item?.title ?? t("บทสนทนา")}</h2><p>{item ? t(statuses[item.status]) : t("กำลังโหลด…")}{" · " + (item?.assignee || t("รอเจ้าหน้าที่รับเรื่อง"))}</p></div>
    {!compact && <div className={styles.threadActions}><button className={styles.iconButton} title={t("ค้นหาในบทสนทนา")} aria-label={t("ค้นหาในบทสนทนา")} onClick={()=>setSearching(v=>!v)}><Search size={22}/></button><button className={styles.iconButton} title={t("รายละเอียดเรื่อง")} aria-label={t("รายละเอียดเรื่อง")} aria-pressed={details} onClick={()=>setDetails(v=>!v)}><Info size={22}/></button>{s.meta?.desk && <><button className={styles.secondary} onClick={() => void state("", true)}>{item?.assignee_id === s.me.id ? t("รับเรื่องแล้ว") : t("รับเรื่องนี้")}</button><select aria-label={t("สถานะเรื่อง")} value={item?.status ?? "new"} onChange={e => void state(e.target.value)}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}</select></>}{!s.meta?.desk && item && <button className={styles.secondary} onClick={() => void state(item.status === "closed" || item.status === "resolved" ? "working" : "closed")}>{item.status === "closed" || item.status === "resolved" ? t("ยังพบปัญหา") : t("แก้ได้แล้ว")}</button>}</div>}
   </header>
-  {details && <div className={styles.detailPanel}><strong>{t("รายละเอียดเรื่อง")}</strong><p>{item?.requester} · {item?.assignee || t("รอเจ้าหน้าที่รับเรื่อง")}</p><small>{t("แนบภาพหรือ PDF")} · 10 MB / {t("ไฟล์แนบ")} · {t("แนบได้ไม่เกิน 5 ไฟล์ต่อข้อความ")}</small></div>}
+  {(details||(!s.meta?.desk&&item&&["closed","resolved"].includes(item.status)))&&caseDetail.data&&<CasePanel value={caseDetail.data} refresh={()=>void caseDetail.mutate()}/>}
+
   {searching && <form className={styles.threadSearch} onSubmit={searchMessages}><Search size={18}/><input autoFocus value={query} maxLength={120} onChange={e=>setQuery(e.target.value)} placeholder={t("ค้นหาในบทสนทนา")} aria-label={t("ค้นหาข้อความ")}/><button disabled={searchBusy}>{t("ค้นหา")}</button><button type="button" aria-label={t("ปิดการค้นหา")} onClick={()=>{setSearching(false);setResults(null);}}><X size={18}/></button></form>}
   {item?.context_path && <div className={styles.context}>{t("หน้าที่แจ้งปัญหา")}: <Link href={item.context_path} target="_blank" rel="noopener noreferrer">{item.context_path}</Link></div>}
   {!s.connected && <div className={styles.connection} role="status">{t("กำลังเชื่อมต่อแชตสดใหม่ · ยังส่งข้อความได้ ระบบจะตรวจข้อความใหม่เป็นระยะ")}</div>}
@@ -132,7 +147,7 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
    {data && !messages.length && !queued.length && <div className={styles.empty}><MessageCircle size={28} /><p>{t("เล่าปัญหาที่พบ หรือแนบภาพเพื่อให้เจ้าหน้าที่ช่วยตรวจสอบ")}</p></div>}
    {results && searchMore && <button className={styles.loadMore} disabled={searchBusy} onClick={()=>void moreSearch()}>{t("โหลดผลการค้นหาก่อนหน้า")}</button>}
    {results && <div className={styles.searchNotice} role="status">{t("ผลการค้นหา")} · {results.length} {t("ข้อความ")}<button onClick={()=>{setResults(null);setQuery("");}}>{t("กลับสู่บทสนทนา")}</button></div>}
-   {(results ?? messages).map(m => <MessageBubble key={m.id} message={m} own={m.sender_id === s.me.id} peerRead={data?.peer_read ?? 0} reply={()=>{if(m.internal){setInternal(true);s.saveDraft(`${ticketId}:internal`,current=>({...current,reply:m}));}else updateDraft({reply:m});}} action={(a,b,e)=>action(m,a,b,e)} />)}
+   {<VirtualMessages messages={results ?? messages} scroll={scroll} render={m => <MessageBubble key={m.id} message={m} own={m.sender_id === s.me.id} peerRead={data?.peer_read ?? 0} reply={()=>{if(m.internal){setInternal(true);s.saveDraft(`${ticketId}:internal`,current=>({...current,reply:m}));}else updateDraft({reply:m});}} action={(a,b,e)=>action(m,a,b,e)} />}/>}
    {!results && queued.map(m => <MessageBubble key={m.client_id} message={m} own peerRead={0} retry={() => void deliver(m)} discard={()=>s.setPending(ticketId,list=>list.filter(v=>v.client_id!==m.client_id))} />)}
   </div>
   {newBelow && <button className={styles.newBelow} onClick={() => { const el = scroll.current; if (el) el.scrollTop = el.scrollHeight; nearBottom.current = true; setAtBottom(true); setNewBelow(false); }}>{t("ข้อความใหม่ ↓")}</button>}
@@ -148,13 +163,15 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
    {retryFiles.length>0 && <button className={styles.loadMore} onClick={()=>void attach(retryFiles)}>{t("ลองอัปโหลดใหม่")}</button>}
    {error && <p className={styles.error} role="alert">{error}</p>}
    {emojiOpen&&<div className={styles.composerEmoji}>{["😀","😊","👍","🙏","❤️","🎉","😢","🤔"].map(emoji=><button key={emoji} aria-label={emoji} onClick={()=>{updateDraft({body:draft.body+emoji});setEmojiOpen(false);}}>{emoji}</button>)}</div>}
+   <input ref={editInput} type="file" accept="image/jpeg,image/png,image/webp" className={styles.fileInput} onChange={e=>{const file=e.target.files?.[0];if(file)setEditingImage(file);e.target.value="";}}/><button className={styles.prepareImage} type="button" disabled={upload!==null} onClick={()=>editInput.current?.click()}><Pencil size={14}/>{t("แก้ไขภาพก่อนส่ง")}</button>
+   {editingImage&&<SupportImageEditor file={editingImage} cancel={()=>setEditingImage(null)} done={file=>{setEditingImage(null);void attach([file]);}}/>}
    <div className={styles.composeRow}><input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className={styles.fileInput} onChange={e => void attach(Array.from(e.target.files ?? []))} /><button className={styles.iconButton} title={t("แนบภาพหรือ PDF")} disabled={upload !== null} onClick={() => fileInput.current?.click()}><ImagePlus size={23} /></button>
     <textarea aria-label={internal ? t("เขียนบันทึกภายใน") : t("พิมพ์ข้อความ")} placeholder={internal ? t("เขียนบันทึกสำหรับเจ้าหน้าที่…") : t("พิมพ์ข้อความ…")} value={draft.body} maxLength={8000} rows={1} onChange={e => {updateDraft({ body: e.target.value });e.target.style.height="auto";e.target.style.height=`${Math.min(140,e.target.scrollHeight)}px`;}} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !composing.current) { e.preventDefault(); send(); } }} onPaste={e => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); void attach(files); } }} />
     <button className={styles.iconButton} aria-label={t("เลือกอีโมจิ")} title={t("เลือกอีโมจิ")} aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(v=>!v)}><Smile size={22}/></button>
     <button className={styles.sendButton} disabled={upload !== null || (!draft.body.trim() && !draft.attachments.length && !draft.advice)} title={internal ? t("ส่งบันทึกภายใน") : t("ส่งข้อความ")} onClick={send}><Send size={20} /></button>
    </div><small className={styles.composerHint}>{t("Enter ส่ง · Shift+Enter ขึ้นบรรทัดใหม่")}</small>
   </div>
-  <dialog ref={adviceDialog} className={styles.knowledgeDialog}><div className={styles.editorToolbar}><h2>{t("เลือกคำแนะนำ")}</h2><button className={styles.iconButton} aria-label={t("ปิดคำแนะนำ")} onClick={()=>adviceDialog.current?.close()}><X size={20}/></button></div><AdvicePicker internal={internal} choose={advice=>{updateDraft({advice});adviceDialog.current?.close();}}/></dialog>
+  <dialog ref={adviceDialog} className={styles.knowledgeDialog} aria-label={t("เลือกคำแนะนำ")}><div className={styles.editorToolbar}><h2>{t("เลือกคำแนะนำ")}</h2><button className={styles.iconButton} aria-label={t("ปิดคำแนะนำ")} onClick={()=>adviceDialog.current?.close()}><X size={20}/></button></div><AdvicePicker internal={internal} choose={advice=>{updateDraft({advice});adviceDialog.current?.close();}}/></dialog>
  </div>;
 }
 
