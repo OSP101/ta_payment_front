@@ -86,8 +86,10 @@ if (typeof window !== "undefined") {
     // the production prefix and every demo-only component stays off there.
     const path = window.location.pathname;
     if (!path.startsWith("/login") && !path.startsWith("/docs-embed")) {
-      const saved = window.sessionStorage.getItem(DEMO_PREFIX_KEY);
+      const provided = document.querySelector<HTMLMetaElement>('meta[name="ta-payment-api-base"]')?.content;
+      const saved = provided ?? window.sessionStorage.getItem(DEMO_PREFIX_KEY);
       if (saved && API_PREFIX_PATTERN.test(saved)) apiPrefix = saved;
+      if (provided === "/api/v1") window.sessionStorage.removeItem(DEMO_PREFIX_KEY);
     }
   } catch {
     /* storage blocked — stay on production */
@@ -654,6 +656,7 @@ async function uploadWithProgress<T>(
   path: string,
   form: FormData,
   onProgress?: (p: UploadProgress) => void,
+  signal?: AbortSignal,
 ): Promise<T> {
   const protocol = await editRequestHeaders(apiPrefix,path,{method:"POST",body:form});
   return new Promise<T>((resolve, reject) => {
@@ -718,6 +721,10 @@ async function uploadWithProgress<T>(
     xhr.ontimeout = () => { recordAPI(path, "POST", started, undefined, new DOMException("timeout", "TimeoutError")); reject(new ApiError(408, humanMessage(408, ""))); };
     xhr.onabort = () => reject(new ApiError(0, tc("ยกเลิกการอัปโหลดแล้ว")));
 
+    const abort = () => xhr.abort();
+    xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+    if (signal?.aborted) { reject(new DOMException("Aborted", "AbortError")); return; }
+    signal?.addEventListener("abort", abort, { once: true });
     xhr.send(form);
   });
 }

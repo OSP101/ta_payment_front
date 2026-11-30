@@ -132,7 +132,7 @@ export default function NotificationsList({
                       </Button>
                     )}
                     {n.link && (
-                      <Link href={n.link}>
+                      <Link href={n.link} target={/^\/support(?:\/|\?|$)/.test(n.link) ? "_blank" : undefined} rel={/^\/support(?:\/|\?|$)/.test(n.link) ? "noopener noreferrer" : undefined}>
                         <Button variant="ghost" size="sm">
                           {t("เปิด")} <ArrowRight size={13} />
                         </Button>

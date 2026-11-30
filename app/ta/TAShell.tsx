@@ -2,6 +2,7 @@
 import {
   LayoutDashboard, IdCard, CalendarDays, FileText, Route, Megaphone, CalendarClock,
 } from "lucide-react";
+import { requiresClassSchedule } from "../lib/studyLevel";
 import type { Me } from "../lib/api";
 import { msg } from "../lib/i18n/client";
 import Shell, { type NavSection, type NavStatus, type UserMenuItem } from "../components/Shell";
@@ -82,7 +83,8 @@ export default function TAShell({
     // every page load and then change.
     loading ? undefined : scheduleDone ? "done" : "warn",
     scheduleDone ? msg("ทำตารางเรียนของภาคเรียนนี้แล้ว") : scheduleLabel,
-  );
+  ).map(section => ({ ...section, items: section.items.filter(item =>
+    item.href !== "/ta/schedule" || requiresClassSchedule(me.study_level)) }));
 
   return (
     <Shell

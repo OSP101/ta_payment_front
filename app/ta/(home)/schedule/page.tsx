@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Save, Plus, Trash2, Pencil, AlertTriangle, Clock, Calendar, Layers, Cloud, CloudOff, Check, FileUp, Lock, Printer } from "lucide-react";
 import useIsDemo from "../../../lib/useIsDemo";
 import { api, ApiError, type Term, type Me } from "../../../lib/api";
@@ -136,7 +136,7 @@ function SaveStatus({
 
 type EditorMode = { kind: "closed" } | { kind: "create"; draft: Partial<Block> } | { kind: "edit"; id: string };
 
-export default function TASchedulePage() {
+function TASchedulePage() {
   const { t } = useI18n();
   const { data: me } = useSWR<Me>("/me");
   // WBA (no-regular-schedule) mode: year-4+ undergraduates, or any graduate
@@ -994,4 +994,13 @@ function BlockEditor({ mode, block, termId, onClose, onSave, onDelete, checkOver
     />
     </>
   );
+}
+
+export default function ScheduleRoute() {
+  const { data: me } = useSWR<Me>("/me");
+  const router = useRouter();
+  const graduate = me?.study_level === "master" || me?.study_level === "phd";
+  useEffect(() => { if (graduate) router.replace("/ta"); }, [graduate, router]);
+  if (!me || graduate) return null;
+  return <TASchedulePage />;
 }

@@ -14,6 +14,8 @@ import { getMe } from "./lib/session";
 import { browserConfigFromEnv, CONFIG_META } from "./lib/errorReporting";
 import { isThemePref, THEME_BOOT_SCRIPT, THEME_COOKIE, type ThemePref } from "./lib/preferences";
 import PreferenceSync from "./components/PreferenceSync";
+import SupportEntry from "./features/support/SupportEntry";
+import SupportNotifications from "./features/support/SupportNotifications";
 import InlineScript from "./components/InlineScript";
 import { buildChunkRecoveryScript } from "./lib/chunkRecovery";
 import { I18nProvider } from "./lib/i18n/client";
@@ -67,6 +69,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     : isThemePref(cookieTheme) ? cookieTheme : "system";
   const themeClass = theme === "system" ? "" : ` ${theme}`;
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+  // A new tab has no demo sessionStorage. Bootstrap its API scope from the
+  // same HttpOnly cookies used by getMe(), before any client starts fetching.
+  const sessionCookies = await cookies();
+  const demoPath = sessionCookies.get("demo_base_path")?.value;
+  const apiScope = sessionCookies.get("demo_access_token")?.value && demoPath && /^\/api\/demo\/w\/\d{1,3}$/.test(demoPath) ? demoPath : "/api/v1";
   // Language: same precedence as the theme (account, then cookie, then Thai).
   // Thai readers get an empty dictionary — the keys are the Thai text.
   const locale = await getLocale();
@@ -76,6 +83,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           data-theme={theme === "system" ? undefined : theme}
           className={`${kanit.variable} h-full antialiased${themeClass}`}>
       <head>
+        <meta name="ta-payment-api-base" content={apiScope} />
         <InlineScript nonce={nonce} html={buildChunkRecoveryScript()} />
         {theme === "system" && <InlineScript nonce={nonce} html={THEME_BOOT_SCRIPT} />}
         {errorReporting && <meta name={CONFIG_META} content={JSON.stringify(errorReporting)} />}
@@ -88,11 +96,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <I18nProvider locale={locale} messages={messages}>
         <SWRProvider>
           <Suspense fallback={null}><DemoFeatures /></Suspense>
+          <SupportNotifications userId={process.env.SUPPORT_ENABLED !== "false" && me && !me.must_change_password && !me.mfa_setup_required && me.roles.some(r=>["ta","lecturer","staff","admin"].includes(r)) ? me.id : undefined}>
           <SessionActivityGuard />
           {children}
+          {process.env.SUPPORT_ENABLED !== "false" && me && !me.must_change_password && !me.mfa_setup_required && me.roles.some(r => ["ta", "lecturer", "staff", "admin"].includes(r)) && <SupportEntry />}
           <StaffWatermark initial={staffMe} />
           <PreferenceSync theme={theme} locale={locale} signedIn={!!me} />
           {errorReporting && <ErrorReportingUser id={me?.id ?? null} role={me ? actingRole(me.roles) : null} />}
+          </SupportNotifications>
         </SWRProvider>
         </I18nProvider>
       </body>

@@ -1,5 +1,6 @@
 "use client";
 import { AlertTriangle, BookOpenCheck, CalendarCheck2, CalendarClock, FileCheck2 } from "lucide-react";
+import { requiresClassSchedule } from "../../lib/studyLevel";
 import { Chip } from "../../components/ui";
 import { msg, useI18n } from "../../lib/i18n/client";
 
@@ -76,12 +77,12 @@ function TaCard({ a }: { a: AssignmentDetail }) {
           okText={t("เอกสารผ่านแล้ว")}
           badText={t("เอกสารยังไม่ผ่าน")}
         />
-        <StatusBadge
+        {requiresClassSchedule(a.level) && <StatusBadge
           ok={a.has_schedule}
           icon={<CalendarCheck2 size={10} />}
           okText={t("บันทึกตารางเรียนแล้ว")}
           badText={t("ยังไม่บันทึกตารางเรียน")}
-        />
+        />}
         <span className={
           "inline-flex items-center gap-1 px-2 py-0.5 rounded-full border " +
           (overLimit

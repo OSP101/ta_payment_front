@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import useSWR from "swr";
-import { api, type Term } from "../lib/api";
+import { api, type Me, type Term } from "../lib/api";
+import { requiresClassSchedule } from "../lib/studyLevel";
 import { requiredDocKinds } from "../lib/nationality";
 import { useI18n } from "../lib/i18n/client";
 
@@ -41,6 +42,7 @@ export interface TAOnboarding {
   docLabel: string | undefined;
   /** The TA has done their part on documents (review pending still counts). */
   docsDone: boolean;
+  scheduleRequired: boolean;
   scheduleDone: boolean;
   scheduleLabel: string | undefined;
   /** 0–2. */
@@ -51,6 +53,8 @@ export interface TAOnboarding {
 
 export function useTAOnboarding(): TAOnboarding {
   const { t } = useI18n();
+  const { data: me } = useSWR<Me>("/me");
+  const scheduleRequired = requiresClassSchedule(me?.study_level);
   // `.catch` on the profile: a TA who has never opened the form has no row and
   // the endpoint 404s. That is "not started", not a failure.
   const { data: profile, isLoading: pLoading } = useSWR<Profile | undefined>(
@@ -62,11 +66,11 @@ export function useTAOnboarding(): TAOnboarding {
     [terms],
   );
   const { data: sched } = useSWR<{ blocks: Block[] }>(
-    activeTerm ? `/me/schedule?term_id=${activeTerm.id}` : null);
+    me && scheduleRequired && activeTerm ? `/me/schedule?term_id=${activeTerm.id}` : null);
 
   return useMemo<TAOnboarding>(() => {
-    const loading = pLoading || dLoading || terms === undefined
-      || (activeTerm !== undefined && sched === undefined);
+    const loading = !me || pLoading || dLoading || terms === undefined
+      || (scheduleRequired && activeTerm !== undefined && sched === undefined);
 
     let docState: DocState | undefined;
     let docLabel: string | undefined;
@@ -97,17 +101,18 @@ export function useTAOnboarding(): TAOnboarding {
     // the checklist tracks their work, not the office's.
     const docsDone = docState === "pending_review" || docState === "approved";
 
-    const scheduleDone = (sched?.blocks.length ?? 0) > 0;
+    const scheduleDone = !scheduleRequired || (sched?.blocks.length ?? 0) > 0;
     const scheduleLabel = sched && !scheduleDone
       ? t("ยังไม่ได้สร้างตารางเรียนของภาคเรียนนี้")
       : undefined;
 
-    const doneCount = (docsDone ? 1 : 0) + (scheduleDone ? 1 : 0);
+    const total = scheduleRequired ? 2 : 1;
+    const doneCount = (docsDone ? 1 : 0) + (scheduleRequired && scheduleDone ? 1 : 0);
     return {
       loading,
       docState, docLabel, docsDone,
-      scheduleDone, scheduleLabel,
-      doneCount, total: 2, allDone: doneCount === 2,
+      scheduleRequired, scheduleDone, scheduleLabel,
+      doneCount, total, allDone: doneCount === total,
     };
-  }, [profile, docs, terms, activeTerm, sched, pLoading, dLoading, t]);
+  }, [me, scheduleRequired, profile, docs, terms, activeTerm, sched, pLoading, dLoading, t]);
 }

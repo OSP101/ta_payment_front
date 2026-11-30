@@ -1,0 +1,24 @@
+# Help Center changelog
+
+Help Center has its own application version in `manifest.json`. Update that
+version for Help Center releases, including changes to its backend module.
+TA Payment's version in the root `package.json` belongs to the host app.
+
+## 0.1.0 — In development
+
+- Added support requests, live chat, read receipts, typing indicators, and retry.
+- Opened Help Center in a separate browser tab with its own full-screen inbox.
+- Displayed the app version next to its title, without the host shell or footer.
+- Added private image/PDF attachments, agent access, and internal notes.
+- Added Messenger-style inbox, message replies, reactions, edits, unsending, search,
+  emoji input, safe links, and full-screen image viewing.
+- Added incremental message synchronization after reconnects, including older edits.
+- Added upload cancellation/retry, WebP normalization, file quotas, antivirus
+  fail-closed checks, PDF structural checks, and durable unused-file cleanup.
+- Added live chat notification sound on host and Help Center pages, tab deduplication,
+  mute controls, short-lived presence, and privacy-preserving offline email notices.
+- Reused the existing SMTP/templates with a durable retry/cooldown queue;
+  background presence never extends login idle time and demo never sends email.
+- Added Thai/English interfaces and support for the host's themes.
+
+This release has not been deployed.

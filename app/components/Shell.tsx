@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Clock,
   Menu,
+  MessageCircle,
   PanelLeftClose,
   PanelLeftOpen,
   X,
@@ -174,7 +175,7 @@ export default function Shell({
   // Role shells hand over Thai labels (marked with msg()); translated once
   // here so every row, tooltip and the tab title below see the reader's
   // language.
-  const nav = useMemo(() => navKeys.map(s => ({
+  const nav = useMemo(() => navKeys.concat({ title: msg("ช่วยเหลือ"), items: [{ label: msg("ศูนย์ช่วยเหลือ"), href: "/support", icon: MessageCircle, external: true }] }).map(s => ({
     ...s,
     title: s.title && t(s.title),
     items: s.items.map(i => ({

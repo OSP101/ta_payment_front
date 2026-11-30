@@ -25,6 +25,9 @@ export function proxy(req: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
 
   const connectSrc = ["'self'"];
+  // Explicit same-host websocket origin for browsers that do not match ws(s)
+  // against 'self'. No external realtime service is allowed.
+  connectSrc.push(`${req.nextUrl.protocol === "https:" ? "wss:" : "ws:"}//${req.nextUrl.host}`);
   const uploadOrigin = (process.env.NEXT_PUBLIC_API_ORIGIN ?? "").trim();
   if (uploadOrigin) connectSrc.push(uploadOrigin);
 

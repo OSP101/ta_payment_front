@@ -123,7 +123,11 @@ export default function NotificationBell({
                   // rather than prefix-matched, because "//host" also starts
                   // with a slash but leaves the app's origin.
                   if (n.link) {
-                    if (isSameOrigin(n.link)) router.push(sameOriginPath(n.link));
+                    if (isSameOrigin(n.link)) {
+                      const path = sameOriginPath(n.link);
+                      if (new URL(path, window.location.origin).pathname === "/support" || new URL(path, window.location.origin).pathname.startsWith("/support/")) window.open(path, "_blank", "noopener,noreferrer");
+                      else router.push(path);
+                    }
                     else window.open(n.link, "_blank", "noopener");
                   }
                 }}

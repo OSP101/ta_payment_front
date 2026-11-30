@@ -4,6 +4,7 @@ import {
   ArrowLeft, LayoutDashboard, Clock, CalendarOff,
   IdCard, CalendarDays, FileText, Bell, Megaphone, CalendarClock,
 } from "lucide-react";
+import { requiresClassSchedule } from "../lib/studyLevel";
 import type { Me } from "../lib/api";
 import { msg, useI18n } from "../lib/i18n/client";
 import Shell, { type NavSection, type UserMenuItem } from "../components/Shell";
@@ -91,7 +92,7 @@ export default function TACourseShell({
       me={me}
       brandTitle="COCO TAS"
       nav={nav}
-      userMenuItems={userMenuItems}
+      userMenuItems={userMenuItems.filter(item => item.id !== "schedule" || requiresClassSchedule(me.study_level))}
       titleScope={[courseCode, courseName].filter(Boolean).join(" ") || undefined}
       // สลับวิชาได้จากแถบบนเหมือนฝั่งอาจารย์ — รายการมาจาก /me/ta-courses
       // (เฉพาะวิชาที่ตัวเองเป็น TA) ไม่ใช่ทุกวิชาในเทอม
