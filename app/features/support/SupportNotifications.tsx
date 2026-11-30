@@ -1,54 +1,41 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, MessageCircle, X } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { api, apiUrl } from "../../lib/api";
 import { useI18n } from "../../lib/i18n/client";
 import styles from "./support.module.css";
 
 type Attention = { ticket_id: string; seq: number; generation: number; unread: boolean };
 type AttentionPage = { alerts: Attention[]; sound_leader: boolean };
-const SoundContext = createContext({ enabled: true, ready: false, unread: 0, connected: false, sendTyping: (_ticket: string) => {}, toggle: () => {} });
+const SoundContext = createContext({ unread: 0, connected: false, sendTyping: (_ticket: string) => {} });
 export const useSupportNotifications = () => useContext(SoundContext);
 
 /** Small notification runtime on every signed-in page. Chat history/drafts still
  * belong only to the Help Center; this runtime receives routing metadata. */
 export default function SupportNotifications({ userId, children }: { userId?: string; children: React.ReactNode }) {
  const { t } = useI18n();
- const [enabled, setEnabled] = useState(true);
- const [ready, setReady] = useState(false);
  const [connected,setConnected]=useState(false); const socketRef=useRef<WebSocket | null>(null); const lastTyping=useRef(0);
  const sendTyping=useCallback((ticket:string)=>{if(socketRef.current?.readyState===WebSocket.OPEN&&Date.now()-lastTyping.current>2200){lastTyping.current=Date.now();socketRef.current.send(JSON.stringify({type:"typing",ticket_id:ticket}));}},[]);
  const [unread, setUnread] = useState(0);
  const [notice, setNotice] = useState<Attention | null>(null);
  const audio = useRef<AudioContext | null>(null);
- const enabledRef = useRef(true); const readyRef = useRef(false);
+ const readyRef = useRef(false);
  const pollRef = useRef<() => void>(() => {});
- const armRef = useRef<() => void>(() => {});
  const scope = `${userId ?? ""}:${apiUrl("")}`;
  useEffect(() => {
   if (!userId) return;
-  try { enabledRef.current = localStorage.getItem(`support-sound:${scope}`) !== "off"; } catch { /* private browser */ }
-  setEnabled(enabledRef.current);
   const arm = () => {
-   if (!enabledRef.current || (audio.current?.state === "running" && readyRef.current)) return;
+   if (audio.current?.state === "running" && readyRef.current) return;
    try {
     const context = audio.current ??= new AudioContext();
-    const changed = () => { readyRef.current = enabledRef.current && context.state === "running"; setReady(readyRef.current); pollRef.current(); };
+    const changed = () => { readyRef.current = context.state === "running"; pollRef.current(); };
     context.onstatechange = changed;
-    void context.resume().then(changed).catch(() => { readyRef.current = false; setReady(false); });
-   } catch { readyRef.current = false; setReady(false); }
+    void context.resume().then(changed).catch(() => { readyRef.current = false; });
+   } catch { readyRef.current = false; }
   };
-  armRef.current = arm;
-  const storage = (event: StorageEvent) => {
-   if (event.key !== `support-sound:${scope}`) return;
-   enabledRef.current = event.newValue !== "off"; setEnabled(enabledRef.current);
-   if (!enabledRef.current) { readyRef.current = false; setReady(false); } else arm();
-   pollRef.current();
-  };
-  const gesture=(event:Event)=>{if(!(event.target instanceof Element)||!event.target.closest("[data-support-sound]"))arm();};
-  window.addEventListener("pointerdown", gesture); window.addEventListener("keydown", gesture); window.addEventListener("storage", storage);
-  return () => { window.removeEventListener("pointerdown", gesture); window.removeEventListener("keydown", gesture); window.removeEventListener("storage", storage); audio.current?.close().catch(() => {}); audio.current = null; readyRef.current = false; };
+  window.addEventListener("pointerdown", arm); window.addEventListener("keydown", arm);
+  return () => { window.removeEventListener("pointerdown", arm); window.removeEventListener("keydown", arm); audio.current?.close().catch(() => {}); audio.current = null; readyRef.current = false; };
  }, [scope, userId]);
  useEffect(() => {
   if (!userId) return;
@@ -59,7 +46,7 @@ export default function SupportNotifications({ userId, children }: { userId?: st
   let backoff = 0; let hide: ReturnType<typeof setTimeout> | undefined;
   const chime = (alerts: Attention[]) => {
    const context = audio.current;
-   if (!context || context.state !== "running" || !enabledRef.current) return;
+   if (!context || context.state !== "running") return;
    const claim = () => {
     const fresh = alerts.filter(a => {
      try { return Number(localStorage.getItem(`support-heard:${scope}:${a.ticket_id}`) ?? 0) < a.generation; } catch { return true; }
@@ -82,7 +69,7 @@ export default function SupportNotifications({ userId, children }: { userId?: st
    if (stopped) return;
    if (busy) { queued = true; return; } busy = true;
    try {
-    const page = await api.post<AttentionPage>("/support/attention", { client_id: client, sound_ready: enabledRef.current && readyRef.current });
+    const page = await api.post<AttentionPage>("/support/attention", { client_id: client, sound_ready: readyRef.current });
     if (stopped) return;
     setUnread(page.alerts.filter(a=>a.unread).length);
     const fresh = page.alerts.filter(a => a.generation > (seen.get(a.ticket_id) ?? 0));
@@ -114,17 +101,5 @@ export default function SupportNotifications({ userId, children }: { userId?: st
   window.addEventListener("online", online); window.addEventListener("focus", requestPoll); document.addEventListener("visibilitychange", requestPoll);
   return () => { stopped = true; release();window.removeEventListener("pagehide",release);window.removeEventListener("pageshow",requestPoll); pollRef.current = () => {}; clearInterval(timer); clearTimeout(retry); clearTimeout(debounce); clearTimeout(hide); socket?.close();socketRef.current=null; window.removeEventListener("online", online); window.removeEventListener("focus", requestPoll); document.removeEventListener("visibilitychange", requestPoll); };
  }, [scope, userId]);
- function toggle() {
-  if (enabledRef.current && readyRef.current) { enabledRef.current = false; readyRef.current = false; setReady(false); }
-  else { enabledRef.current = true; armRef.current(); }
-  setEnabled(enabledRef.current);
-  try { localStorage.setItem(`support-sound:${scope}`, enabledRef.current ? "on" : "off"); } catch { /* preferences are optional */ }
-  pollRef.current();
- }
- return <SoundContext.Provider value={{ enabled, ready, unread, connected,sendTyping, toggle }}>{children}{userId && notice && <div className={styles.chatNotice} role="status"><a href={`/support/tickets/${notice.ticket_id}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={24}/><span><strong>{t("มีข้อความใหม่ในศูนย์ช่วยเหลือ")}</strong><small>{t("เปิดบทสนทนาเพื่ออ่านและตอบกลับ")}</small></span></a><button aria-label={t("ปิดการแจ้งเตือน")} onClick={() => setNotice(null)}><X size={18}/></button></div>}</SoundContext.Provider>;
-}
-export function SupportSoundToggle() {
- const { enabled, ready, toggle } = useSupportNotifications(); const { t } = useI18n();
- const label = enabled && ready ? t("ปิดเสียงแจ้งเตือนแชต") : t("เปิดเสียงแจ้งเตือนแชต");
- return <button data-support-sound type="button" className={styles.soundToggle} onClick={toggle} aria-label={label} title={label} aria-pressed={enabled && ready}>{enabled && ready ? <Volume2 size={19}/> : <VolumeX size={19}/>}</button>;
+ return <SoundContext.Provider value={{ unread, connected,sendTyping }}>{children}{userId && notice && <div className={styles.chatNotice} role="status"><a href={`/support/tickets/${notice.ticket_id}`} target="_blank" rel="noopener noreferrer"><MessageCircle size={24}/><span><strong>{t("มีข้อความใหม่ในศูนย์ช่วยเหลือ")}</strong><small>{t("เปิดบทสนทนาเพื่ออ่านและตอบกลับ")}</small></span></a><button aria-label={t("ปิดการแจ้งเตือน")} onClick={() => setNotice(null)}><X size={18}/></button></div>}</SoundContext.Provider>;
 }

@@ -10,8 +10,8 @@ import { useSupport } from "./SupportProvider";
 import type { Attachment, Draft, Message, MessagePage, PendingMessage, Ticket } from "./types";
 import { statuses } from "./types";
 import styles from "./support.module.css";
-import { SupportSoundToggle } from "./SupportNotifications";
-import application from "./manifest.json";
+import SupportHeader from "./SupportHeader";
+import { AdviceCard, AdvicePicker, KnowledgeSuggestions } from "./SupportKnowledge";
 import { defaultAudience } from "../../lib/docs/audience";
 
 export default function SupportWorkspace({ ticketId }: { ticketId?: string }) {
@@ -22,9 +22,9 @@ export default function SupportWorkspace({ ticketId }: { ticketId?: string }) {
  const list = tab === "desk" ? s.queue : s.tickets;
  const selectedTicket = [...s.queue, ...s.tickets].find(item => item.id === s.selected);
  return <main className={styles.workspace}>
-  <header className={styles.pageHeader}><div className={styles.identity}><MessageCircle size={24} aria-hidden/><h1>{t("ศูนย์ช่วยเหลือ")}</h1><span className={styles.appVersion}>v.{application.version}</span></div><div className={styles.headerControls}><SupportSoundToggle/><Link href={`/docs/${defaultAudience(s.me)}`} target="_blank" rel="noopener noreferrer" className={styles.secondary} aria-label={t("คู่มือการใช้งาน")}><BookOpen size={17} /><span className={styles.headerActionLabel}>{t("คู่มือการใช้งาน")}</span></Link></div></header>
+  <SupportHeader/>
   <div className={`${styles.inbox} ${s.selected || creating ? styles.hasThread : ""}`}>
-   <aside className={styles.rail} aria-label={t("ศูนย์ช่วยเหลือ")}><button className={styles.railActive} title={t("บทสนทนา")} onClick={() => { s.select(""); setCreating(false); window.history.replaceState(null,"","/support"); }}><MessagesSquare size={24}/></button><button title={t("เริ่มสอบถาม")} onClick={() => setCreating(true)}><SquarePen size={23}/></button><Link href={`/docs/${defaultAudience(s.me)}`} target="_blank" rel="noopener noreferrer" title={t("เปิดคู่มือในแท็บใหม่")}><BookOpen size={23}/></Link><span className={styles.railProfile}>{s.me.first_name?.slice(0,1)}</span></aside>
+   <aside className={styles.rail} aria-label={t("ศูนย์ช่วยเหลือ")}><button className={styles.railActive} title={t("บทสนทนา")} onClick={() => { s.select(""); setCreating(false); window.history.replaceState(null,"","/support"); }}><MessagesSquare size={24}/></button><button title={t("เริ่มสอบถาม")} onClick={() => setCreating(true)}><SquarePen size={23}/></button><Link href={`/docs/${defaultAudience(s.me)}`} target="_blank" rel="noopener noreferrer" title={t("เปิดคู่มือในแท็บใหม่")}><BookOpen size={23}/></Link><Link href="/support/knowledge" title={t("ค้นหาวิธีแก้ปัญหา")}><Search size={23}/></Link>{s.meta?.desk&&<Link href="/support/runbooks" title={t("คู่มือเจ้าหน้าที่")}><ShieldCheck size={23}/></Link>}<span className={styles.railProfile}>{s.me.first_name?.slice(0,1)}</span></aside>
    <aside className={styles.sidebar} aria-label={t("รายการเรื่อง")}>
     <div className={styles.listHeading}><h2>{t("แชต")}</h2><button className={styles.iconButton} aria-label={t("สอบถาม / แจ้งปัญหา")} title={t("สอบถาม / แจ้งปัญหา")} onClick={() => setCreating(true)}><SquarePen size={22}/></button></div>
     {s.meta?.desk && <div className={styles.tabs}><button aria-pressed={tab === "own"} onClick={() => setTab("own")}>{t("เรื่องของฉัน")}</button><button aria-pressed={tab === "desk"} onClick={() => setTab("desk")}>{t("คิวเจ้าหน้าที่")}</button></div>}
@@ -50,13 +50,14 @@ export function NewTicket({ done }: { done: (id: string) => void }) {
  const client = useRef("");
  async function create(e: React.FormEvent) { e.preventDefault(); if (busy || !title.trim()) return; setBusy(true); setError(""); client.current ||= crypto.randomUUID(); try { const ticket = await api.post<{ id: string }>("/support/tickets", { client_id: client.current, title: title.trim(), context_path: context }); s.refresh(); done(ticket.id); } catch (e) { setError(errMessage(e)); } finally { setBusy(false); } }
  return <form className={styles.newTicket} onSubmit={create}><h2>{t("เริ่มสอบถาม")}</h2><p className={styles.muted}>{t("บอกหัวข้อสั้น ๆ แล้วพิมพ์รายละเอียดหรือแนบภาพในแชตได้เลย")}</p><label>{t("ต้องการให้ช่วยเรื่องอะไร")}<input autoFocus value={title} maxLength={160} onChange={e => { setTitle(e.target.value); client.current = ""; }} placeholder={t("เช่น ส่งบันทึกเวลาไม่ได้")} required /></label>
+  <KnowledgeSuggestions query={title}/>
   {context && <label className={styles.context}><input type="checkbox" checked={!!context} onChange={() => { setContext(""); client.current = ""; }} />{t("แนบหน้าที่พบปัญหา")}: {context}</label>}
   <p className={styles.muted}>{t("อย่าส่งรหัสผ่าน รหัส OTP หรือภาพเอกสารส่วนตัวที่ไม่จำเป็น")}</p>{error && <p className={styles.error} role="alert">{error}</p>}<button disabled={busy || !title.trim()} className={styles.primary}>{busy ? t("กำลังเปิดเรื่อง…") : t("เปิดเรื่องและเริ่มแชต")}</button></form>;
 }
 
 const emptyDraft: Draft = { body: "", attachments: [] };
 export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: string; ticket?: Ticket; compact?: boolean }) {
- const s = useSupport(); const { t } = useI18n(); const [internal, setInternal] = useState(false);
+ const s = useSupport(); const { t } = useI18n(); const [internal, setInternal] = useState(false); const adviceDialog=useRef<HTMLDialogElement>(null);
  const draftKey = `${ticketId}:${internal ? "internal" : "public"}`; const draft = s.drafts[draftKey] ?? emptyDraft;
  const [older, setOlder] = useState<Message[]>([]); const [details, setDetails] = useState(false); const [searching,setSearching]=useState(false); const [query,setQuery]=useState(""); const [results,setResults]=useState<Message[] | null>(null); const [searchBusy,setSearchBusy]=useState(false); const [searchMore,setSearchMore]=useState(false); const [emojiOpen,setEmojiOpen]=useState(false); const [more, setMore] = useState<boolean | undefined>(); const [loadingOld, setLoadingOld] = useState(false);
  const [upload, setUpload] = useState<number | null>(null); const [error, setError] = useState(""); const [newBelow, setNewBelow] = useState(false); const [atBottom, setAtBottom] = useState(true);
@@ -72,9 +73,10 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
   // A changed target also updates all visible reply previews.
   const messages=[...merged.values()].map(m=>{const target=m.reply_to_id ? merged.get(m.reply_to_id):undefined;return target&&m.reply?{...m,reply:{id:target.id,sender:target.sender,body:target.body.slice(0,240),deleted:!!target.deleted_at}}:m;}).sort((a,b)=>a.seq-b.seq);
   const next={...current,messages,peer_read:page.peer_read,sync_cursor:cursor}; cacheRef.current=next;return next;
- }, { refreshInterval: s.connected ? 30000 : 5000, errorRetryCount: 1, onError: () => {} });
+ }, { refreshInterval: 5000, dedupingInterval:0, errorRetryCount: 1, onError: () => {} });
  const mutateRef = useRef(mutate); useEffect(() => { mutateRef.current = mutate; cacheRef.current=data ?? null; }, [mutate,data]);
- useEffect(() => { void mutateRef.current(); }, [s.version]);
+ const syncing=useRef(false);const syncAgain=useRef(false);
+ useEffect(()=>{syncAgain.current=true;if(syncing.current)return;syncing.current=true;void(async()=>{try{do{syncAgain.current=false;await mutateRef.current();}while(syncAgain.current);}catch{/* polling retries a failed reconciliation */}finally{syncing.current=false;}})();},[s.version]);
  const canonical = new Map<string, Message>(); for (const m of [...older, ...(data?.messages ?? [])]) canonical.set(m.id, m);
  const messages = [...canonical.values()].filter(m => !m.internal || s.meta?.desk).sort((a, b) => a.seq - b.seq);
  const queued = (s.pending[ticketId] ?? []).filter(item => (!item.internal || s.meta?.desk) && !messages.some(m => m.client_id === item.client_id && m.sender_id === item.sender_id));
@@ -94,13 +96,13 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
  const updateDraft = (next: Partial<Draft>) => { s.saveDraft(draftKey, { ...draft, ...next }); if (!internal && next.body) s.sendTyping(ticketId); };
  const deliver = useCallback(async (pending: PendingMessage) => {
   s.setPending(ticketId, list => list.map(m => m.client_id === pending.client_id ? { ...m, delivery: "sending", error: undefined } : m));
-  try { const saved = await api.post<Message>(`/support/tickets/${ticketId}/messages`, { client_id: pending.client_id, body: pending.body, internal: pending.internal, reply_to_id:pending.reply_to_id, attachments: pending.attachments.map(a => a.id) });
+  try { const saved = await api.post<Message>(`/support/tickets/${ticketId}/messages`, { client_id: pending.client_id, body: pending.body, internal: pending.internal, reply_to_id:pending.reply_to_id, article_id:pending.advice?.article_id,article_version:pending.advice?.version, attachments: pending.attachments.map(a => a.id) });
    // Keep the optimistic item until its canonical row is in cache: no disappearing bubble.
    await mutate(current => ({ messages: [...(current?.messages ?? []).filter(m => m.id !== saved.id), { ...saved, attachments: pending.attachments }].sort((a, b) => a.seq - b.seq), has_more: current?.has_more ?? false, peer_read: current?.peer_read ?? 0, sync_cursor: current?.sync_cursor }), { revalidate: false });
    s.setPending(ticketId, list => list.filter(m => m.client_id !== pending.client_id)); s.refresh();
-  } catch (e) { s.setPending(ticketId, list => list.map(m => m.client_id === pending.client_id ? { ...m, delivery: "failed", error: errMessage(e) } : m)); }
+  } catch (e) { s.setPending(ticketId, list => list.map(m => m.client_id === pending.client_id ? { ...m, delivery: "failed", error: pending.advice && e && typeof e==="object" && "status" in e && e.status===409 ? t("บทความมีการเปลี่ยนแปลง ให้นำข้อความออกจากคิวส่งแล้วเลือกคำแนะนำฉบับล่าสุด") : errMessage(e) } : m)); }
  }, [ticketId, s.me.id, s.setPending, s.refresh, mutate]);
- function send() { if ((!draft.body.trim() && !draft.attachments.length) || uploadBusy.current) return; const id = crypto.randomUUID(); const pending: PendingMessage = { id, client_id: id, ticket_id: ticketId, sender_id: s.me.id, sender: `${s.me.first_name} ${s.me.last_name}`, seq: 0, body: draft.body.trim() || t("ไฟล์แนบ"), internal, created_at: new Date().toISOString(), attachments: draft.attachments, reply_to_id:draft.reply?.id, reply:draft.reply ? {id:draft.reply.id,sender:draft.reply.sender,body:draft.reply.body,deleted:!!draft.reply.deleted_at}:undefined, delivery: "sending" }; s.setPending(ticketId, list => [...list, pending]); s.saveDraft(draftKey, { body: "", attachments: [] }); nearBottom.current = true; setAtBottom(true); void deliver(pending); }
+ function send() { if ((!draft.body.trim() && !draft.attachments.length && !draft.advice) || uploadBusy.current) return; const id = crypto.randomUUID(); const pending: PendingMessage = { id, client_id: id, ticket_id: ticketId, sender_id: s.me.id, sender: `${s.me.first_name} ${s.me.last_name}`, seq: 0, body: draft.body.trim() || (draft.advice?t("คำแนะนำการแก้ปัญหา"):t("ไฟล์แนบ")), advice:draft.advice,internal, created_at: new Date().toISOString(), attachments: draft.attachments, reply_to_id:draft.reply?.id, reply:draft.reply ? {id:draft.reply.id,sender:draft.reply.sender,body:draft.reply.body,deleted:!!draft.reply.deleted_at}:undefined, delivery: "sending" }; s.setPending(ticketId, list => [...list, pending]); s.saveDraft(draftKey, { body: "", attachments: [] }); nearBottom.current = true; setAtBottom(true); void deliver(pending); }
  async function attach(files: File[]) {
   if (uploadBusy.current || files.length === 0) return; const available = 5 - draft.attachments.length; if (files.length > available) { setError(t("แนบได้ไม่เกิน 5 ไฟล์ต่อข้อความ")); return; }
   if (files.some(file=>file.size<=0 || file.size>10*1024*1024 || !["image/jpeg","image/png","image/webp","application/pdf"].includes(file.type))) { setError(t("รองรับ JPG, PNG, WebP และ PDF ขนาดไม่เกิน 10 MB")); return; }
@@ -131,13 +133,15 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
    {results && searchMore && <button className={styles.loadMore} disabled={searchBusy} onClick={()=>void moreSearch()}>{t("โหลดผลการค้นหาก่อนหน้า")}</button>}
    {results && <div className={styles.searchNotice} role="status">{t("ผลการค้นหา")} · {results.length} {t("ข้อความ")}<button onClick={()=>{setResults(null);setQuery("");}}>{t("กลับสู่บทสนทนา")}</button></div>}
    {(results ?? messages).map(m => <MessageBubble key={m.id} message={m} own={m.sender_id === s.me.id} peerRead={data?.peer_read ?? 0} reply={()=>{if(m.internal){setInternal(true);s.saveDraft(`${ticketId}:internal`,current=>({...current,reply:m}));}else updateDraft({reply:m});}} action={(a,b,e)=>action(m,a,b,e)} />)}
-   {!results && queued.map(m => <MessageBubble key={m.client_id} message={m} own peerRead={0} retry={() => void deliver(m)} />)}
+   {!results && queued.map(m => <MessageBubble key={m.client_id} message={m} own peerRead={0} retry={() => void deliver(m)} discard={()=>s.setPending(ticketId,list=>list.filter(v=>v.client_id!==m.client_id))} />)}
   </div>
   {newBelow && <button className={styles.newBelow} onClick={() => { const el = scroll.current; if (el) el.scrollTop = el.scrollHeight; nearBottom.current = true; setAtBottom(true); setNewBelow(false); }}>{t("ข้อความใหม่ ↓")}</button>}
   {(s.typing[ticketId] ?? 0) > Date.now() && <div className={styles.connection} role="status">{t("อีกฝ่ายกำลังพิมพ์…")}</div>}
   <div className={`${styles.composer} ${internal ? styles.internalComposer : ""}`} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void attach(Array.from(e.dataTransfer.files)); }}>
    {s.meta?.desk && <div className={styles.tabs}><button aria-pressed={!internal} onClick={() => setInternal(false)}>{t("ตอบผู้แจ้ง")}</button><button aria-pressed={internal} onClick={() => setInternal(true)}><ShieldCheck size={13} />{t("บันทึกภายใน")}</button></div>}
    {internal && <p className={styles.internalLabel}>{t("เฉพาะเจ้าหน้าที่ · ผู้แจ้งจะไม่เห็นข้อความนี้")}</p>}
+   {s.meta?.desk&&<div className={styles.adviceToolbar}><button className={styles.secondary} onClick={()=>adviceDialog.current?.showModal()}><BookOpen size={16}/>{t("เลือกคำแนะนำ")}</button><span>{t("เลือกฉบับเผยแพร่เพื่อแนบขั้นตอนในข้อความ")}</span></div>}
+   {draft.advice&&<div className={styles.adviceDraft}><div><BookOpen size={16}/><strong>{draft.advice.title}</strong><span>{t("ฉบับที่ {n}",{n:draft.advice.version})}</span></div><button className={styles.iconButton} aria-label={t("นำคำแนะนำออก")} onClick={()=>updateDraft({advice:undefined})}><X size={17}/></button></div>}
    {draft.reply && <div className={styles.replyDraft}><Reply size={17}/><div><strong>{t("ตอบกลับ")} {draft.reply.sender}</strong><p>{draft.reply.body.slice(0,180)}</p></div><button className={styles.iconButton} aria-label={t("ยกเลิกการตอบกลับ")} onClick={()=>updateDraft({reply:undefined})}><X size={18}/></button></div>}
    {draft.attachments.length > 0 && <div className={styles.attachments}>{draft.attachments.map(a => <div key={a.id} className={styles.attachmentDraft}><AttachmentView attachment={a} /><button className={styles.iconButton} title={t("นำไฟล์ออก")} onClick={() => {updateDraft({ attachments: draft.attachments.filter(v => v.id !== a.id) });void api.del(`/support/attachments/${a.id}`).catch(e=>setError(errMessage(e)));}}><X size={14} /></button></div>)}</div>}
    {upload !== null && <div className={styles.uploadStatus} role="status"><span>{uploadName} · {processing?t("กำลังตรวจไฟล์…"):t("กำลังอัปโหลด…")} {upload}%</span><progress value={upload} max={100}/><button onClick={()=>{uploadAbort.current?.abort();setRetryFiles([]);}}>{t("ยกเลิก")}</button></div>}
@@ -147,13 +151,14 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
    <div className={styles.composeRow}><input ref={fileInput} type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" className={styles.fileInput} onChange={e => void attach(Array.from(e.target.files ?? []))} /><button className={styles.iconButton} title={t("แนบภาพหรือ PDF")} disabled={upload !== null} onClick={() => fileInput.current?.click()}><ImagePlus size={23} /></button>
     <textarea aria-label={internal ? t("เขียนบันทึกภายใน") : t("พิมพ์ข้อความ")} placeholder={internal ? t("เขียนบันทึกสำหรับเจ้าหน้าที่…") : t("พิมพ์ข้อความ…")} value={draft.body} maxLength={8000} rows={1} onChange={e => {updateDraft({ body: e.target.value });e.target.style.height="auto";e.target.style.height=`${Math.min(140,e.target.scrollHeight)}px`;}} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !composing.current) { e.preventDefault(); send(); } }} onPaste={e => { const files = Array.from(e.clipboardData.files); if (files.length) { e.preventDefault(); void attach(files); } }} />
     <button className={styles.iconButton} aria-label={t("เลือกอีโมจิ")} title={t("เลือกอีโมจิ")} aria-expanded={emojiOpen} onClick={()=>setEmojiOpen(v=>!v)}><Smile size={22}/></button>
-    <button className={styles.sendButton} disabled={upload !== null || (!draft.body.trim() && !draft.attachments.length)} title={internal ? t("ส่งบันทึกภายใน") : t("ส่งข้อความ")} onClick={send}><Send size={20} /></button>
+    <button className={styles.sendButton} disabled={upload !== null || (!draft.body.trim() && !draft.attachments.length && !draft.advice)} title={internal ? t("ส่งบันทึกภายใน") : t("ส่งข้อความ")} onClick={send}><Send size={20} /></button>
    </div><small className={styles.composerHint}>{t("Enter ส่ง · Shift+Enter ขึ้นบรรทัดใหม่")}</small>
   </div>
+  <dialog ref={adviceDialog} className={styles.knowledgeDialog}><div className={styles.editorToolbar}><h2>{t("เลือกคำแนะนำ")}</h2><button className={styles.iconButton} aria-label={t("ปิดคำแนะนำ")} onClick={()=>adviceDialog.current?.close()}><X size={20}/></button></div><AdvicePicker internal={internal} choose={advice=>{updateDraft({advice});adviceDialog.current?.close();}}/></dialog>
  </div>;
 }
 
-function MessageBubble({ message: m, own, peerRead, retry, reply, action }: { message: Message | PendingMessage; own: boolean; peerRead: number; retry?: () => void; reply?:()=>void; action?:(action:string,body?:string,emoji?:string)=>Promise<void> }) {
+function MessageBubble({ message: m, own, peerRead, retry, reply, action, discard }: { message: Message | PendingMessage; own: boolean; peerRead: number; retry?: () => void; discard?:()=>void; reply?:()=>void; action?:(action:string,body?:string,emoji?:string)=>Promise<void> }) {
  const { t, intl } = useI18n(); const pending = "delivery" in m ? m : null;
  const [menu,setMenu]=useState(false);const [reacting,setReacting]=useState(false); const [editing,setEditing]=useState(false);const [body,setBody]=useState(m.body);const [busy,setBusy]=useState(false);
  const editable=own&&!pending&&!m.deleted_at&&Date.now()-new Date(m.created_at).getTime()<15*60000;
@@ -162,14 +167,15 @@ function MessageBubble({ message: m, own, peerRead, retry, reply, action }: { me
   {(!own || m.internal) && <small className={styles.sender}>{m.internal ? t("บันทึกภายใน") + " · " : ""}{m.sender}</small>}
   {m.reply && !m.deleted_at && <div className={styles.quoted}><Reply size={13}/><span>{m.reply.sender}<br/>{m.reply.deleted?t("ข้อความนี้ถูกถอนแล้ว"):m.reply.body}</span></div>}
   <div className={styles.bubbleLine}>
-  <div className={`${styles.bubble} ${m.deleted_at?styles.withdrawn:""}`}>{editing?<form onSubmit={e=>{e.preventDefault();void run("edit",body);}}><textarea autoFocus aria-label={t("แก้ไขข้อความ")} value={body} maxLength={8000} onChange={e=>setBody(e.target.value)}/><div className={styles.editActions}><button type="button" onClick={()=>setEditing(false)}>{t("ยกเลิก")}</button><button disabled={busy||!body.trim()}>{t("บันทึก")}</button></div></form>:<div className={styles.messageBody}>{m.deleted_at?t("ข้อความนี้ถูกถอนแล้ว"):<MessageText body={m.body}/>}</div>}{!m.deleted_at&&m.attachments?.map(a => <AttachmentView key={a.id} attachment={a} />)}</div>
+  <div className={`${styles.bubble} ${m.deleted_at?styles.withdrawn:""}`}>{editing?<form onSubmit={e=>{e.preventDefault();void run("edit",body);}}><textarea autoFocus aria-label={t("แก้ไขข้อความ")} value={body} maxLength={8000} onChange={e=>setBody(e.target.value)}/><div className={styles.editActions}><button type="button" onClick={()=>setEditing(false)}>{t("ยกเลิก")}</button><button disabled={busy||!body.trim()}>{t("บันทึก")}</button></div></form>:<div className={styles.messageBody}>{m.deleted_at?t("ข้อความนี้ถูกถอนแล้ว"):<MessageText body={m.body}/>}</div>}{!m.deleted_at&&m.advice&&<AdviceCard advice={m.advice}/>}
+  {!m.deleted_at&&m.attachments?.map(a => <AttachmentView key={a.id} attachment={a} />)}</div>
   {!pending&&!m.deleted_at&&<div className={styles.messageTools}><button title={t("ตอบกลับ")} aria-label={t("ตอบกลับ")} onClick={reply}><Reply size={17}/></button><button title={t("ส่งรีแอ็กชัน")} aria-label={t("ส่งรีแอ็กชัน")} aria-expanded={reacting} onClick={()=>setReacting(v=>!v)}><Smile size={17}/></button>{editable&&<button title={t("ตัวเลือกข้อความ")} aria-label={t("ตัวเลือกข้อความ")} aria-expanded={menu} onClick={()=>setMenu(v=>!v)}><MoreHorizontal size={18}/></button>}</div>}
   </div>
   {reacting&&<div className={styles.reactionPicker} aria-label={t("ส่งรีแอ็กชัน")}>{["👍","❤️","😂","😮","😢","🙏"].map(emoji=><button key={emoji} disabled={busy} aria-label={emoji} onClick={()=>void run("react",undefined,m.reactions?.some(r=>r.emoji===emoji&&r.mine)?"":emoji)}>{emoji}</button>)}</div>}
   {menu&&<div className={styles.messageMenu}><button onClick={()=>{setBody(m.body);setEditing(true);setMenu(false);}}><Pencil size={15}/>{t("แก้ไขข้อความ")}</button><button disabled={busy} onClick={()=>{if(window.confirm(t("ถอนข้อความนี้สำหรับทุกคนหรือไม่?")))void run("withdraw");}}><Trash2 size={15}/>{t("ถอนข้อความ")}</button></div>}
   {!!m.reactions?.length&&<div className={styles.reactions}>{m.reactions.map(r=><button key={r.emoji} aria-pressed={r.mine} disabled={busy} onClick={()=>void run("react",undefined,r.mine?"":r.emoji)}>{r.emoji} {r.count}</button>)}</div>}
   <small className={styles.messageMeta}><time dateTime={m.created_at}>{new Intl.DateTimeFormat(intl, { hour: "2-digit", minute: "2-digit" }).format(new Date(m.created_at))}</time>{m.edited_at&&!m.deleted_at&&<span>{t("แก้ไขแล้ว")}</span>}{own && <span>{pending ? pending.delivery === "failed" ? t("ส่งไม่สำเร็จ") : t("กำลังส่ง…") : !m.internal && peerRead >= m.seq ? <><CheckCheck size={13} />{t("อ่านแล้ว")}</> : <><CircleCheck size={12}/>{t("ส่งแล้ว")}</>}</span>}</small>
-  {pending?.delivery === "failed" && <div className={styles.failed}><span>{pending.error}</span><button onClick={retry}>{t("ลองส่งใหม่")}</button></div>}
+  {pending?.delivery === "failed" && <div className={styles.failed}><span>{pending.error}</span><button onClick={retry}>{t("ลองส่งใหม่")}</button>{discard&&<button onClick={discard}>{t("นำออกจากคิวส่ง")}</button>}</div>}
  </article>;
 }
 function MessageText({body}:{body:string}){return <>{body.split(/(https?:\/\/[^\s<>]+)/g).map((part,i)=>/^https?:\/\//.test(part)?<a key={i} href={part} target="_blank" rel="noopener noreferrer" className={styles.messageLink}>{part}</a>:part)}</>;}

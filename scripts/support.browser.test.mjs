@@ -1,4 +1,5 @@
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as baseExpect } from '@playwright/test';
+const expect = baseExpect.configure({timeout:15000});
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -16,10 +17,10 @@ try {
  for (let i = 0; ; i++) { if (server.exitCode !== null || i > 180) throw Error(log.slice(-9000)); try { if ((await fetch(`${origin}/login`, { signal: AbortSignal.timeout(5000) })).ok) break; } catch {} await pause(700); }
  // Compile all shared routes before opening interactive tabs. A dev compiler
  // can otherwise reload an already unlocked audio document while adding routes.
- for(const route of ['/docs/ta','/support','/support/tickets/00000000-0000-0000-0000-000000000001']){const response=await fetch(origin+route,{headers:{Cookie:`access_token=${fixture.actors.ta.token}`}});await response.text();}
+ for(const route of ['/docs/ta','/support','/support/tickets/00000000-0000-0000-0000-000000000001','/support/knowledge','/support/knowledge/00000000-0000-0000-0000-000000000001','/support/runbooks']){const response=await fetch(origin+route,{headers:{Cookie:`access_token=${fixture.actors.ta.token}`}});await response.text();}
  browser = await chromium.launch({ channel: 'chrome' });
  const actor = async (role, viewport = { width: 1440, height: 1000 }) => {
-  const context = await browser.newContext({ viewport });
+  const context = await browser.newContext({ viewport });context.setDefaultNavigationTimeout(90000);
   await context.addCookies([{ name: 'access_token', value: fixture.actors[role].token, url: origin, httpOnly: true, sameSite: 'Lax' }]);
   await context.addInitScript(() => { const RealAudioContext=window.AudioContext;window.__supportToneCount=0;window.AudioContext=class extends RealAudioContext{constructor(...args){super(...args);(window.__supportAudioContexts??=[]).push(this);}createOscillator(){const tone=super.createOscillator();const start=tone.start.bind(tone);tone.start=(...args)=>{window.__supportToneCount++;return start(...args);};return tone;}}; });
   await context.addInitScript(() => { try { localStorage.setItem('ta-payment:beta-notice-seen:v1', '1'); } catch { /* initial about:blank of a new tab has no storage */ } });
@@ -35,8 +36,8 @@ try {
  await hostPage.getByRole('link', {name:'เปิดศูนย์ช่วยเหลือในแท็บใหม่',exact:true}).click();
  ta.page = await opened;
  ta.page.on('pageerror', error => errors.push(error.message));
- await initialInbox;
- await expect(ta.page.getByText('กำลังโหลดเรื่อง…', {exact:true})).toHaveCount(0);
+ await (await initialInbox).finished();
+ await expect(ta.page.getByText('กำลังโหลดเรื่อง…', {exact:true})).toHaveCount(0,{timeout:30000});
  await expect(ta.page).toHaveURL(/\/support\?from=/, {timeout:60000});
  await expect(hostPage).toHaveURL(`${origin}/docs/ta`);
  await expect(ta.page.getByRole('heading', { name: 'ศูนย์ช่วยเหลือ', exact: true })).toBeVisible({ timeout: 90000 });
@@ -61,7 +62,7 @@ try {
  await expect(admin.page.getByRole('article').getByText('ส่งรายการแล้วพบปัญหา ช่วยตรวจสอบด้วยครับ', { exact: true })).toBeVisible({ timeout: 90000 });
  await expect(admin.page.getByText('กำลังเชื่อมต่อแชตสดใหม่', { exact: false })).toHaveCount(0, { timeout: 12000 });
  // User activation must happen in the current document after any reload.
- for(const page of [hostPage,ta.page]){const enable=page.getByRole('button',{name:'เปิดเสียงแจ้งเตือนแชต',exact:true});if(await enable.count())await enable.click();await expect(page.getByRole('button',{name:'ปิดเสียงแจ้งเตือนแชต',exact:true})).toBeVisible();}
+ for(const page of [hostPage,ta.page]){await expect(page.locator('[data-support-sound]')).toHaveCount(0);await page.locator('body').click({position:{x:8,y:8}});await expect.poll(()=>page.evaluate(()=>window.__supportAudioContexts?.some(c=>c.state==='running')??false)).toBe(true); }
  await admin.page.getByRole('button', { name: 'รับเรื่องนี้', exact: true }).click();
  await admin.page.getByRole('textbox', { name: 'พิมพ์ข้อความ', exact: true }).fill('รับเรื่องแล้วค่ะ กำลังตรวจสอบรายการให้');
  await admin.page.getByRole('button', { name: 'ส่งข้อความ', exact: true }).click();
@@ -70,12 +71,6 @@ try {
  const tones=async()=> (await Promise.all(ta.context.pages().map(p=>p.evaluate(()=>window.__supportToneCount??0)))).reduce((a,b)=>a+b,0);
  await expect.poll(tones,{timeout:15000}).toBe(2);
  await expect(hostPage.getByRole('status').filter({hasText:'มีข้อความใหม่ในศูนย์ช่วยเหลือ'})).toBeVisible({timeout:15000});
- const soundControl=ta.page.getByRole('button',{name:'ปิดเสียงแจ้งเตือนแชต',exact:true});await soundControl.click();
- await expect(ta.page.getByRole('button',{name:'เปิดเสียงแจ้งเตือนแชต',exact:true})).toBeVisible();
- await admin.page.bringToFront();await admin.page.getByRole('textbox',{name:'พิมพ์ข้อความ',exact:true}).fill('ข้อความขณะปิดเสียง');await admin.page.getByRole('button',{name:'ส่งข้อความ',exact:true}).click();
- await expect(ta.page.getByRole('article').getByText('ข้อความขณะปิดเสียง',{exact:true})).toBeVisible({timeout:15000});await pause(1200);if(await tones()!==2)throw Error('muted chat played sound');
- await ta.page.getByRole('button',{name:'เปิดเสียงแจ้งเตือนแชต',exact:true}).click();
- await expect(ta.page.getByRole('button',{name:'ปิดเสียงแจ้งเตือนแชต',exact:true})).toBeVisible();
  // Offline send remains visible and can be retried after reconnect.
  await ta.context.setOffline(true);
  await input.fill('ข้อความหลังเน็ตกลับ'); await input.press('Enter');
@@ -171,8 +166,70 @@ try {
  await expect(lecturer.page.getByText('Loading conversation…',{exact:true})).toHaveCount(0,{timeout:15000});
  await expect.poll(() => lecturer.page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
  await lecturer.page.screenshot({path:path.join(output,'desktop-dark-english.png'),fullPage:true});
+ // Knowledge authoring, review, self-service, and immutable advice cards.
+ await mobile.context.close(); await manual.close();
+ const adminKB=await admin.context.newPage();adminKB.on('pageerror',e=>errors.push(e.message));
+ await adminKB.goto(`${origin}/support/knowledge?manage=1`);
+ await expect(adminKB.getByRole('heading',{name:'จัดการบทความ',exact:true})).toBeVisible({timeout:60000});
+ async function writeArticle(title,audience){
+  await adminKB.getByRole('button',{name:'เขียนบทความ',exact:true}).click();
+  await adminKB.getByLabel('ชื่อบทความ',{exact:true}).fill(title);
+  await adminKB.getByLabel('อาการและสิ่งที่จะช่วยแก้',{exact:true}).fill('ตัวอย่างขั้นตอนสำหรับชุดทดสอบ ไม่ใช่คำแนะนำใช้งานจริง');
+  await adminKB.getByLabel('หมวดบทความ',{exact:true}).fill('ทดสอบ');
+  await adminKB.getByLabel('ผู้ที่อ่านได้',{exact:true}).selectOption(audience);
+  await adminKB.getByLabel('ชื่อขั้นตอน',{exact:true}).fill('ตรวจรายการก่อนส่ง');
+  await adminKB.getByLabel('วิธีดำเนินการ',{exact:true}).fill('ตรวจวัน เวลา และข้อความแจ้งเตือนในรายการทดสอบ');
+  await adminKB.getByLabel('ลิงก์หน้าในระบบ (ถ้ามี)',{exact:true}).fill(audience==='desk'?'/staff':'/ta');
+  await adminKB.getByLabel('ลิงก์คู่มือเดิม (ถ้ามี)',{exact:true}).fill(audience==='desk'?'/docs/staff':'/docs/ta');
+  await adminKB.getByLabel('ผู้ดูแลเนื้อหา',{exact:true}).fill('ทีมทดสอบ');
+  await adminKB.getByLabel('ทบทวนภายใน',{exact:true}).fill('2027-12-31');
+ }
+ const articleTitle='ทดสอบวิธีแก้บันทึกเวลา';
+ await writeArticle(articleTitle,'public');await adminKB.getByRole('button',{name:'บันทึกฉบับร่าง',exact:true}).click();
+ await expect(adminKB.getByRole('heading',{name:articleTitle,exact:true})).toBeVisible();
+ let management=await (await admin.context.request.get(`${origin}/api/v1/support/knowledge?manage=1&q=${encodeURIComponent(articleTitle)}`)).json();
+ const articleId=management.articles[0].id;
+ const draftDenied=await ta.context.request.get(`${origin}/api/v1/support/knowledge/${articleId}`);if(draftDenied.status()!==403)throw Error('unpublished draft leaked');
+ await adminKB.getByRole('button',{name:'แก้ไขร่างบทความ',exact:true}).click();await adminKB.getByRole('button',{name:'บันทึกและเผยแพร่',exact:true}).click();
+ await expect(adminKB.getByText('เผยแพร่แล้ว',{exact:true}).first()).toBeVisible();
+ const publicArticle=await (await admin.context.request.get(`${origin}/api/v1/support/knowledge/${articleId}`)).json();
+ const taKB=await ta.context.newPage();taKB.on('pageerror',e=>errors.push(e.message));await taKB.goto(`${origin}/support/knowledge`);
+ await taKB.getByRole('textbox',{name:'ค้นหาบทความ',exact:true}).fill('บันทึกเวลา');
+ await taKB.getByRole('button').filter({hasText:articleTitle}).click();
+ await expect(taKB.getByRole('heading',{name:articleTitle,exact:true})).toBeVisible();
+ await expect(taKB.getByRole('link',{name:'เปิดหน้าที่ต้องดำเนินการ',exact:true})).toHaveAttribute('href','/ta');
+ await expect(taKB.locator('footer')).toHaveCount(0);
+ await taKB.screenshot({path:path.join(output,'knowledge-desktop.png'),fullPage:true});
+ const knowledgeMobile=await actor('ta',{width:390,height:844});await knowledgeMobile.page.goto(`${origin}/support/knowledge/${articleId}`);
+ await expect(knowledgeMobile.page.getByRole('heading',{name:articleTitle,exact:true})).toBeVisible({timeout:60000});
+ if(await knowledgeMobile.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight))throw Error('knowledge mobile overflow');
+ await knowledgeMobile.page.screenshot({path:path.join(output,'knowledge-mobile.png'),fullPage:true});await knowledgeMobile.context.close();await taKB.close();
+ await writeArticle('PRIVATE_RUNBOOK_ONLY','desk');await adminKB.getByRole('button',{name:'บันทึกและเผยแพร่',exact:true}).click();
+ await expect(adminKB.getByRole('heading',{name:'PRIVATE_RUNBOOK_ONLY',exact:true})).toBeVisible();
+ const privateList=await (await admin.context.request.get(`${origin}/api/v1/support/knowledge?audience=desk`)).json();const privateArticle=privateList.articles[0];
+ if((await ta.context.request.get(`${origin}/api/v1/support/knowledge/${privateArticle.id}`)).status()!==403)throw Error('private runbook leaked');
+ if((await ta.context.request.get(`${origin}/api/v1/support/knowledge?manage=1`)).status()!==403)throw Error('management exposed to requester');
+ const hiddenSearch=await (await ta.context.request.get(`${origin}/api/v1/support/knowledge?q=PRIVATE_RUNBOOK_ONLY`)).json();if(hiddenSearch.articles.length)throw Error('private runbook leaked through search');
+ await admin.page.goto(`${origin}/support/tickets/${ticket.id}`);await expect(admin.page.getByRole('textbox',{name:'พิมพ์ข้อความ',exact:true})).toBeVisible({timeout:60000});
+ await admin.page.getByRole('button',{name:'เลือกคำแนะนำ',exact:true}).click();
+ const picker=admin.page.getByRole('dialog');await picker.getByRole('textbox',{name:'ค้นหาบทความ',exact:true}).fill(articleTitle);await picker.getByRole('button').filter({hasText:articleTitle}).click();
+ await picker.getByRole('button',{name:'แนบคำแนะนำนี้ในแชต',exact:true}).click();await expect(picker).not.toBeVisible();
+ await admin.page.getByRole('textbox',{name:'พิมพ์ข้อความ',exact:true}).fill('ลองตรวจตามการ์ดคำแนะนำนี้');await admin.page.getByRole('button',{name:'ส่งข้อความ',exact:true}).click();
+ const adviceMessage=ta.page.locator('article').filter({has:ta.page.getByText('ลองตรวจตามการ์ดคำแนะนำนี้',{exact:true})});
+ await expect(adviceMessage.getByText(articleTitle,{exact:true})).toBeVisible({timeout:15000});
+ await adviceMessage.getByText('ดูขั้นตอนการแก้ปัญหา',{exact:true}).click();await expect(adviceMessage.getByText('ตรวจวัน เวลา และข้อความแจ้งเตือนในรายการทดสอบ',{exact:true})).toBeVisible();
+ await ta.page.screenshot({path:path.join(output,'advice-chat-user.png'),fullPage:true});
+ const savedEdit=await (await admin.context.request.put(`${origin}/api/v1/support/knowledge/${articleId}`,{data:{revision:publicArticle.revision,content:{...publicArticle.content,steps:[{title:'ขั้นตอนใหม่',body:'NEW_APPROVED_INSTRUCTIONS',path:'/ta'}]}}})).json();
+ const republish=await admin.context.request.post(`${origin}/api/v1/support/knowledge/${articleId}/state`,{data:{action:'publish',revision:savedEdit.revision}});if(!republish.ok())throw Error('republish failed');
+ await ta.page.reload();const historical=ta.page.locator('article').filter({has:ta.page.getByText('ลองตรวจตามการ์ดคำแนะนำนี้',{exact:true})});await historical.getByText('ดูขั้นตอนการแก้ปัญหา',{exact:true}).click();await expect(historical.getByText('ตรวจวัน เวลา และข้อความแจ้งเตือนในรายการทดสอบ',{exact:true})).toBeVisible({timeout:15000});await expect(historical.getByText('NEW_APPROVED_INSTRUCTIONS',{exact:true})).toHaveCount(0);
+ const privateSend=await admin.context.request.post(`${origin}/api/v1/support/tickets/${ticket.id}/messages`,{data:{client_id:crypto.randomUUID(),body:'must reject',internal:false,article_id:privateArticle.id,article_version:privateArticle.revision}});if(privateSend.status()!==403)throw Error('private advice sent publicly');
+ await admin.page.getByRole('button',{name:'บันทึกภายใน',exact:true}).click();await admin.page.getByRole('button',{name:'เลือกคำแนะนำ',exact:true}).click();await picker.getByRole('button',{name:'คู่มือเจ้าหน้าที่',exact:true}).click();await picker.getByRole('button').filter({hasText:'PRIVATE_RUNBOOK_ONLY'}).click();await picker.getByRole('button',{name:'แนบคำแนะนำนี้ในแชต',exact:true}).click();await admin.page.getByRole('button',{name:'ส่งบันทึกภายใน',exact:true}).click();
+ await expect(admin.page.locator('article').filter({hasText:'PRIVATE_RUNBOOK_ONLY'}).first()).toBeVisible();
+ const requesterMessages=await (await ta.context.request.get(`${origin}/api/v1/support/tickets/${ticket.id}/messages`)).json();if(JSON.stringify(requesterMessages).includes('PRIVATE_RUNBOOK_ONLY'))throw Error('private advice leaked to requester');
+ await ta.page.getByRole('button',{name:'สอบถาม / แจ้งปัญหา',exact:true}).click();await ta.page.getByPlaceholder('เช่น ส่งบันทึกเวลาไม่ได้').fill(articleTitle);await expect(ta.page.getByText('คำตอบที่อาจช่วยได้',{exact:true})).toBeVisible();await expect(ta.page.getByRole('link',{name:articleTitle,exact:true})).toHaveAttribute('target','_blank');
+ await lecturer.page.goto(`${origin}/support/knowledge/${articleId}`);await expect(lecturer.page.getByRole('heading',{name:articleTitle,exact:true})).toBeVisible({timeout:60000});await expect(lecturer.page.getByRole('link',{name:'Open page to continue',exact:true})).toBeVisible();await lecturer.page.screenshot({path:path.join(output,'knowledge-dark-english.png'),fullPage:true});
  if (errors.length) throw Error(errors.join('\n'));
- await writeFile(path.join(output, 'browser-checks.json'), JSON.stringify({ passed: true, checks: ['real API and DB chat', 'live websocket connection', 'staff claim and reply', 'offline retry and reconnect', 'internal message isolation', 'private image upload', 'new tab from host with preserved source page', 'own layout with no host navigation or footer', 'version next to app name', 'manual opens in another tab without losing draft', 'draft restored after reload', 'mobile layout', 'uninvited lecturer denied', 'English and dark theme', 'live message edits and reactions', 'reply quotes', 'unsending', 'message search', 'image lightbox and Escape', 'server rejects disguised file', 'sound on host and Help Center with one cue across tabs', 'mute and re-enable sound', 'internal notes never alert requester'], errors }, null, 2));
+ await writeFile(path.join(output, 'browser-checks.json'), JSON.stringify({ passed: true, checks: ['real API and DB chat', 'live websocket connection', 'staff claim and reply', 'offline retry and reconnect', 'internal message isolation', 'private image upload', 'new tab from host with preserved source page', 'own layout with no host navigation or footer', 'version next to app name', 'manual opens in another tab without losing draft', 'draft restored after reload', 'mobile layout', 'uninvited lecturer denied', 'English and dark theme', 'live message edits and reactions', 'reply quotes', 'unsending', 'message search', 'image lightbox and Escape', 'server rejects disguised file', 'sound on host and Help Center with one cue across tabs', 'automatic sound without toggle buttons', 'internal notes never alert requester', 'knowledge draft review and publication', 'public self-service search and suggestions', 'private runbook permission checks', 'approved advice cards preserve historical instructions', 'knowledge desktop mobile and English dark theme'], errors }, null, 2));
  console.log(`Support browser checks passed. Screenshots: ${output}`);
 } catch (error) {
  await writeFile(path.join(output, 'server.log'), log);

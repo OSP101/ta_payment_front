@@ -16,9 +16,14 @@ TA Payment's version in the root `package.json` belongs to the host app.
 - Added upload cancellation/retry, WebP normalization, file quotas, antivirus
   fail-closed checks, PDF structural checks, and durable unused-file cleanup.
 - Added live chat notification sound on host and Help Center pages, tab deduplication,
-  mute controls, short-lived presence, and privacy-preserving offline email notices.
+  automatic sound after interaction, short-lived presence, and privacy-preserving offline email notices.
 - Reused the existing SMTP/templates with a durable retry/cooldown queue;
   background presence never extends login idle time and demo never sends email.
+- Added searchable solution articles, private staff runbooks, draft/review/publish,
+  archiving/restoring, content owners, review dates, and article revision checks.
+- Added self-service suggestions before opening a request and approved advice
+  cards with internal page/manual links. Chat preserves the approved version
+  that was sent and never exposes private runbooks in requester messages.
 - Added Thai/English interfaces and support for the host's themes.
 
 This release has not been deployed.
