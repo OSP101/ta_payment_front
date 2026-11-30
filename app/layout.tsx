@@ -26,6 +26,8 @@ const kanit = Kanit({
   variable: "--font-kanit",
   subsets: ["latin", "thai"],
   weight: ["300", "400", "500", "600", "700"],
+  // Load fonts through CSS without expanding proxy-facing Link headers.
+  preload: false,
 });
 
 export async function generateMetadata(): Promise<Metadata> {
