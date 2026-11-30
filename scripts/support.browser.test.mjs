@@ -1,31 +1,36 @@
 import { chromium, webkit, expect as baseExpect } from '@playwright/test';
 const expect = baseExpect.configure({timeout:15000});
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { readFile, mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
+import https from 'node:https';
+import {tmpdir} from 'node:os';
 
 const fixture = JSON.parse(await readFile(process.env.SUPPORT_FIXTURE, 'utf8'));
-const origin = 'http://localhost:3457';
+const secure=process.env.SUPPORT_BROWSER_ENGINE==='webkit';
+const origin = `${secure?'https':'http'}://localhost:3457`;
+const fetchPage=secure?(url,options={})=>new Promise((resolve,reject)=>{https.get(url,{rejectUnauthorized:false,headers:options.headers},response=>{const chunks=[];response.on('data',c=>chunks.push(c));response.on('end',()=>resolve({ok:response.statusCode>=200&&response.statusCode<300,text:async()=>Buffer.concat(chunks).toString()}));}).on('error',reject);}):fetch;
 const output = path.resolve('../outputs/support-mini-app');
 await mkdir(output, { recursive: true });
-let log = '', browser, server;
+let log = '', browser, server, tlsDirectory;
 const errors = []; const attentionTrace=[];
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 try {
- server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--webpack', '--port', '3457'], { env: { ...process.env, API_URL: fixture.backend, NEXT_PUBLIC_API_ORIGIN: '', NEXT_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+ const tlsArgs=[];if(secure){tlsDirectory=await mkdtemp(path.join(tmpdir(),'support-browser-tls-'));execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=localhost','-keyout',path.join(tlsDirectory,'key.pem'),'-out',path.join(tlsDirectory,'cert.pem')],{stdio:'ignore'});tlsArgs.push('--experimental-https','--experimental-https-key',path.join(tlsDirectory,'key.pem'),'--experimental-https-cert',path.join(tlsDirectory,'cert.pem'));}
+ server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--webpack', '--port', '3457',...tlsArgs], { env: { ...process.env, API_URL: fixture.backend, NEXT_PUBLIC_API_ORIGIN: '', NEXT_TELEMETRY_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
  server.stdout.on('data', data => { log += data; }); server.stderr.on('data', data => { log += data; });
- for (let i = 0; ; i++) { if (server.exitCode !== null || i > 180) throw Error(log.slice(-9000)); try { if ((await fetch(`${origin}/login`, { signal: AbortSignal.timeout(5000) })).ok) break; } catch {} await pause(700); }
+ for (let i = 0; ; i++) { if (server.exitCode !== null || i > 180) throw Error(log.slice(-9000)); try { if ((await fetchPage(`${origin}/login`, { signal: AbortSignal.timeout(5000) })).ok) break; } catch {} await pause(700); }
  // Compile all shared routes before opening interactive tabs. A dev compiler
  // can otherwise reload an already unlocked audio document while adding routes.
- for(const route of ['/docs/ta','/support','/support/tickets/00000000-0000-0000-0000-000000000001','/support/knowledge','/support/knowledge/00000000-0000-0000-0000-000000000001','/support/runbooks','/support/operations','/support/guides','/support/guides/ta-documents',...(process.env.SUPPORT_OPERATIONS_ONLY==='1'?['/ta/documents']:[])]){const response=await fetch(origin+route,{headers:{Cookie:`access_token=${fixture.actors.ta.token}`}});await response.text();}
+ for(const route of ['/docs/ta','/support','/support/tickets/00000000-0000-0000-0000-000000000001','/support/knowledge','/support/knowledge/00000000-0000-0000-0000-000000000001','/support/runbooks','/support/operations','/support/guides','/support/guides/ta-documents',...(process.env.SUPPORT_OPERATIONS_ONLY==='1'?['/ta/documents']:[])]){const response=await fetchPage(origin+route,{headers:{Cookie:`access_token=${fixture.actors.ta.token}`}});await response.text();}
  browser = process.env.SUPPORT_BROWSER_ENGINE==='webkit'?await webkit.launch():await chromium.launch({ channel: 'chrome' });
  const actor = async (role, viewport = { width: 1440, height: 1000 }) => {
-  const context = await browser.newContext({ viewport,...(process.env.SUPPORT_BROWSER_ENGINE==='webkit'&&viewport.width<600?{isMobile:true,hasTouch:true,deviceScaleFactor:2}:{}) });context.setDefaultNavigationTimeout(90000);
+  const context = await browser.newContext({ viewport,ignoreHTTPSErrors:secure,...(process.env.SUPPORT_BROWSER_ENGINE==='webkit'&&viewport.width<600?{isMobile:true,hasTouch:true,deviceScaleFactor:2}:{}) });context.setDefaultNavigationTimeout(90000);let closing=false;const close=context.close.bind(context);context.close=async(...args)=>{closing=true;return close(...args);};
   await context.addCookies([{ name: 'access_token', value: fixture.actors[role].token, url: origin, httpOnly: true, sameSite: 'Lax' }]);
   await context.addInitScript(() => { const RealAudioContext=window.AudioContext;window.__supportToneCount=0;window.AudioContext=class extends RealAudioContext{constructor(...args){super(...args);(window.__supportAudioContexts??=[]).push(this);}createOscillator(){const tone=super.createOscillator();const start=tone.start.bind(tone);tone.start=(...args)=>{window.__supportToneCount++;return start(...args);};return tone;}}; });
   await context.addInitScript(() => { try { localStorage.setItem('ta-payment:beta-notice-seen:v1', '1'); } catch { /* initial about:blank of a new tab has no storage */ } });
   context.on('response',async response=>{if(new URL(response.url()).pathname.endsWith('/support/attention')){try{const data=await response.json();attentionTrace.push({role,url:response.request().frame().url(),request:response.request().postDataJSON(),...data});}catch{}}});
-  const page = await context.newPage(); page.on('pageerror', e => errors.push(e.message));
+  const page = await context.newPage(); page.on('pageerror', e => {if(!closing)errors.push(e.message);});page.on('console',m=>{if(m.type()==='error')console.log('Browser console:',role,m.text().slice(0,1200));});page.on('requestfailed',r=>console.log('Browser request failed:',role,new URL(r.url()).pathname,r.failure()?.errorText));
   return { page, context };
  };
  const ta = await actor('ta'); const admin = await actor('admin');
@@ -251,4 +256,4 @@ try {
  if (browser) { let index = 0; for (const context of browser.contexts()) for (const page of context.pages()) { try { await page.screenshot({path:path.join(output, `failure-${index}.png`),fullPage:true,timeout:5000}); await writeFile(path.join(output, `failure-${index}.audio.json`),JSON.stringify(await page.evaluate(()=>({contexts:window.__supportAudioContexts?.map(c=>({state:c.state,time:c.currentTime})),tones:window.__supportToneCount,buttons:[...document.querySelectorAll("[data-support-sound]")].map(e=>e.getAttribute("aria-label"))})),null,2));await writeFile(path.join(output, `failure-${index}.txt`), `URL: ${page.url()}\nErrors: ${JSON.stringify(errors)}\n${await page.locator('body').innerText({timeout:3000})}`); } catch {} index++; } }
  throw error;
 }
-finally { await browser?.close(); server?.kill('SIGTERM'); }
+finally { await browser?.close(); server?.kill('SIGTERM');if(tlsDirectory)await rm(tlsDirectory,{recursive:true,force:true}); }
