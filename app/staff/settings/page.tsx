@@ -3581,6 +3581,15 @@ interface SubmissionPeriod {
   is_closed: boolean;
 }
 
+// Finance uses academic-year keys; settings shows Buddhist calendar months.
+// January–May belong to the following calendar year, even if the signing
+// window opens in a different month from the work being claimed.
+function submissionPeriodCalendarMonth(yearMonth: string): string {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(yearMonth);
+  if (!match) return yearMonth;
+  return `${Number(match[1]) + (Number(match[2]) < 6 ? 1 : 0)}-${match[2]}`;
+}
+
 function SubmissionPeriodsSection() {
   const { t, fmtDate } = useI18n();
   // Follows the shell's term switcher, like every other term-scoped staff view.
@@ -3679,7 +3688,7 @@ function SubmissionPeriodsSection() {
               {periods.map(p => (
                 <tr key={p.id} className="border-t border-hairline">
                   <td className="px-3 py-2">{p.label}</td>
-                  <td className="px-3 py-2 tabular">{p.year_month}</td>
+                  <td className="px-3 py-2 tabular">{submissionPeriodCalendarMonth(p.year_month)}</td>
                   <td className="px-3 py-2 tabular whitespace-nowrap">
                     {fmtDate(p.starts_on)} → {fmtDate(p.due_date)}
                   </td>
@@ -3785,7 +3794,7 @@ function SubmissionPeriodModal({
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<SubmissionPeriod>(
-    initial ?? {
+    initial ? { ...initial, year_month: submissionPeriodCalendarMonth(initial.year_month) } : {
       id: "",
       term_id: termId,
       year_month: "",
@@ -3804,7 +3813,11 @@ function SubmissionPeriodModal({
     try {
       // A new period has no UUID yet; an empty string fails API JSON binding.
       const { id, ...fields } = draft;
-      await api.post("/submission-periods", { ...fields, term_id: termId, ...(id ? { id } : {}) });
+      // Preserve the finance key when editing an existing calendar month,
+      // including legacy periods whose signing window opens in another month.
+      const year_month = initial && draft.year_month === submissionPeriodCalendarMonth(initial.year_month)
+        ? initial.year_month : draft.year_month;
+      await api.post("/submission-periods", { ...fields, year_month, term_id: termId, ...(id ? { id } : {}) });
       onSaved();
     } catch (e) {
       setError((e as Error).message);
