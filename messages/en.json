@@ -5836,5 +5836,7 @@
  "เวลาที่ส่งรายงาน: {at}": "Report submitted at: {at}",
  "คัดลอกรายละเอียดปัญหา": "Copy problem details",
  "คัดลอกไม่สำเร็จ เลือกข้อความด้านล่างเพื่อคัดลอกด้วยตนเอง": "Could not copy. Select the text below to copy it manually.",
- "รายละเอียดปัญหาสำหรับคัดลอก": "Problem details to copy"
+ "รายละเอียดปัญหาสำหรับคัดลอก": "Problem details to copy",
+ "บันทึกจาก REG ถือเป็นการยืนยันปรับงบ": "Saving REG data confirms the budget adjustment",
+ "เมื่อกดบันทึก ระบบจะปรับจำนวนนักศึกษาและงบตามข้อมูลที่ตรวจสอบแล้ว รวมถึงวิชาที่มี TA อนุมัติอยู่": "Saving applies the reviewed student counts and adjusts course budgets, including courses with approved TAs."
 }

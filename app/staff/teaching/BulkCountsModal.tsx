@@ -110,7 +110,11 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
     if (open) { setText(""); setRegText(""); setRegSections({}); setPreview(null); setApplied(null); setConfirmBudget(false); setAllowZero(false); }
   }, [open, termId]);
 
-  const parsed = useMemo(() => parsePasted(REG_FETCH_ENABLED && tab === "reg" ? regText : text), [tab, regText, text]);
+  const fromReg = REG_FETCH_ENABLED && tab === "reg";
+  // Saving reviewed REG counts is the staff member's budget acknowledgement.
+  // Excel keeps its explicit checkbox; zero counts and export locks stay separate.
+  const budgetConfirmed = fromReg || confirmBudget;
+  const parsed = useMemo(() => parsePasted(fromReg ? regText : text), [fromReg, regText, text]);
   const shown = applied ?? preview;
   const toUpdate = (preview ?? []).filter(r => r.status === "update").length;
   const needConfirm = (preview ?? []).filter(r => r.status === "confirm").length;
@@ -120,11 +124,11 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
     if (!termId || parsed.rows.length === 0) return;
     setPending(true);
     try {
-      const rows = REG_FETCH_ENABLED && tab === "reg"
+      const rows = fromReg
         ? parsed.rows.map(row => ({ ...row, sections: regSections[row.code.toUpperCase()] }))
         : parsed.rows;
       const res = await api.post<{ items: Result[] }>(`/terms/${termId}/num-students/bulk`, {
-        rows, dry_run: dryRun, confirm: !dryRun && confirmBudget, allow_zero: !dryRun && allowZero,
+        rows, dry_run: dryRun, confirm: fromReg || (!dryRun && confirmBudget), allow_zero: !dryRun && allowZero,
       });
       if (dryRun) {
         setPreview(res.items);
@@ -155,10 +159,10 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
         <Button
           variant="primary"
           onClick={() => run(false)}
-          disabled={pending || (toUpdate === 0 && !(confirmBudget && needConfirm > 0) && !(allowZero && zeroing > 0))}
+          disabled={pending || (toUpdate === 0 && !(budgetConfirmed && needConfirm > 0) && !(allowZero && zeroing > 0))}
           isPending={pending}
         >
-          <Save size={14} /> {t("บันทึก {n} วิชา", { n: toUpdate + (confirmBudget ? needConfirm : 0) + (allowZero ? zeroing : 0) })}
+          <Save size={14} /> {t("บันทึก {n} วิชา", { n: toUpdate + (budgetConfirmed ? needConfirm : 0) + (allowZero ? zeroing : 0) })}
         </Button>
       )}
     </>
@@ -237,7 +241,14 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
 
         {shown && (
           <>
-            {!applied && needConfirm > 0 && (
+            {!applied && fromReg && (
+              <Alert
+                status="accent"
+                title={t("บันทึกจาก REG ถือเป็นการยืนยันปรับงบ")}
+                description={t("เมื่อกดบันทึก ระบบจะปรับจำนวนนักศึกษาและงบตามข้อมูลที่ตรวจสอบแล้ว รวมถึงวิชาที่มี TA อนุมัติอยู่")}
+              />
+            )}
+            {!applied && !fromReg && needConfirm > 0 && (
               <Alert
                 status="warning"
                 title={t("{n} วิชามี TA หรือชั่วโมงที่อนุมัติแล้ว", { n: needConfirm })}
