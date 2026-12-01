@@ -8,6 +8,7 @@
 // <Toast.Provider> itself still comes from HeroUI (see SWRProvider).
 // Hovering or focusing a toast pauses its timer (react-aria), so a reader who
 // needs longer than the estimate can still keep it open.
+import { showProblem } from "./problemReport";
 import { toast as heroToast } from "@heroui/react";
 import type { ReactNode } from "react";
 import { tc } from "./i18n/client";
@@ -58,7 +59,12 @@ export const toast = Object.assign(
     success: (message: ReactNode, opts?: Opts) => heroToast.success(tx(message), withTimeout("success", message, txo(opts))),
     info: (message: ReactNode, opts?: Opts) => heroToast.info(tx(message), withTimeout("info", message, txo(opts))),
     warning: (message: ReactNode, opts?: Opts) => heroToast.warning(tx(message), withTimeout("warning", message, txo(opts))),
-    danger: (message: ReactNode, opts?: Opts) => heroToast.danger(tx(message), withTimeout("danger", message, txo(opts))),
+    danger: (message: ReactNode, opts?: Opts) => {
+      if (typeof window !== "undefined" && typeof message === "string") {
+        if (showProblem(String(tx(message)) + (typeof opts?.description === "string" ? `\n${tx(opts.description)}` : ""))) return "problem-modal";
+      }
+      return heroToast.danger(tx(message), withTimeout("danger", message, txo(opts)));
+    },
     promise: heroToast.promise,
     close: heroToast.close,
     clear: heroToast.clear,

@@ -13,6 +13,7 @@ import type { Attachment, Draft, Message, MessagePage, PendingMessage, Ticket } 
 import { statuses } from "./types";
 import styles from "./support.module.css";
 import SupportHeader from "./SupportHeader";
+import ProblemReportCopy from "./ProblemReportCopy";
 import SupportImageEditor from "./SupportImageEditor";
 import VirtualMessages from "./VirtualMessages";
 import { AdviceCard, AdvicePicker, KnowledgeSuggestions } from "./SupportKnowledge";
@@ -147,7 +148,7 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
    {data && !messages.length && !queued.length && <div className={styles.empty}><MessageCircle size={28} /><p>{t("เล่าปัญหาที่พบ หรือแนบภาพเพื่อให้เจ้าหน้าที่ช่วยตรวจสอบ")}</p></div>}
    {results && searchMore && <button className={styles.loadMore} disabled={searchBusy} onClick={()=>void moreSearch()}>{t("โหลดผลการค้นหาก่อนหน้า")}</button>}
    {results && <div className={styles.searchNotice} role="status">{t("ผลการค้นหา")} · {results.length} {t("ข้อความ")}<button onClick={()=>{setResults(null);setQuery("");}}>{t("กลับสู่บทสนทนา")}</button></div>}
-   {<VirtualMessages messages={results ?? messages} scroll={scroll} render={m => <MessageBubble key={m.id} message={m} own={m.sender_id === s.me.id} peerRead={data?.peer_read ?? 0} reply={()=>{if(m.internal){setInternal(true);s.saveDraft(`${ticketId}:internal`,current=>({...current,reply:m}));}else updateDraft({reply:m});}} action={(a,b,e)=>action(m,a,b,e)} />}/>}
+   {<VirtualMessages messages={results ?? messages} scroll={scroll} render={m => <MessageBubble key={m.id} message={m} canCopyReport={!!s.meta?.desk} own={m.sender_id === s.me.id} peerRead={data?.peer_read ?? 0} reply={()=>{if(m.internal){setInternal(true);s.saveDraft(`${ticketId}:internal`,current=>({...current,reply:m}));}else updateDraft({reply:m});}} action={(a,b,e)=>action(m,a,b,e)} />}/>}
    {!results && queued.map(m => <MessageBubble key={m.client_id} message={m} own peerRead={0} retry={() => void deliver(m)} discard={()=>s.setPending(ticketId,list=>list.filter(v=>v.client_id!==m.client_id))} />)}
   </div>
   {newBelow && <button className={styles.newBelow} onClick={() => { const el = scroll.current; if (el) el.scrollTop = el.scrollHeight; nearBottom.current = true; setAtBottom(true); setNewBelow(false); }}>{t("ข้อความใหม่ ↓")}</button>}
@@ -175,13 +176,14 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
  </div>;
 }
 
-function MessageBubble({ message: m, own, peerRead, retry, reply, action, discard }: { message: Message | PendingMessage; own: boolean; peerRead: number; retry?: () => void; discard?:()=>void; reply?:()=>void; action?:(action:string,body?:string,emoji?:string)=>Promise<void> }) {
+function MessageBubble({ message: m, own, peerRead, retry, reply, action, discard, canCopyReport = false }: { canCopyReport?: boolean; message: Message | PendingMessage; own: boolean; peerRead: number; retry?: () => void; discard?:()=>void; reply?:()=>void; action?:(action:string,body?:string,emoji?:string)=>Promise<void> }) {
  const { t, intl } = useI18n(); const pending = "delivery" in m ? m : null;
  const [menu,setMenu]=useState(false);const [reacting,setReacting]=useState(false); const [editing,setEditing]=useState(false);const [body,setBody]=useState(m.body);const [busy,setBusy]=useState(false);
  const editable=own&&!pending&&!m.deleted_at&&Date.now()-new Date(m.created_at).getTime()<15*60000;
  async function run(a:string,b?:string,e?:string){if(busy)return;setBusy(true);try{await action?.(a,b,e);setEditing(false);setMenu(false);setReacting(false);}finally{setBusy(false);}}
  return <article className={`${styles.message} ${own ? styles.own : ""} ${m.internal ? styles.internalMessage : ""}`}>
   {(!own || m.internal) && <small className={styles.sender}>{m.internal ? t("บันทึกภายใน") + " · " : ""}{m.sender}</small>}
+  {!pending && <ProblemReportCopy message={m} enabled={canCopyReport} />}
   {m.reply && !m.deleted_at && <div className={styles.quoted}><Reply size={13}/><span>{m.reply.sender}<br/>{m.reply.deleted?t("ข้อความนี้ถูกถอนแล้ว"):m.reply.body}</span></div>}
   <div className={styles.bubbleLine}>
   <div className={`${styles.bubble} ${m.deleted_at?styles.withdrawn:""}`}>{editing?<form onSubmit={e=>{e.preventDefault();void run("edit",body);}}><textarea autoFocus aria-label={t("แก้ไขข้อความ")} value={body} maxLength={8000} onChange={e=>setBody(e.target.value)}/><div className={styles.editActions}><button type="button" onClick={()=>setEditing(false)}>{t("ยกเลิก")}</button><button disabled={busy||!body.trim()}>{t("บันทึก")}</button></div></form>:<div className={styles.messageBody}>{m.deleted_at?t("ข้อความนี้ถูกถอนแล้ว"):<MessageText body={m.body}/>}</div>}{!m.deleted_at&&m.advice&&<AdviceCard advice={m.advice}/>}

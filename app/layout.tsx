@@ -96,7 +96,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className="min-h-full flex flex-col" style={{ paddingRight: "var(--demo-panel-w, 0px)" }}>
         <TopLoadingBar />
         <I18nProvider locale={locale} messages={messages}>
-        <SWRProvider>
+        <SWRProvider canReport={process.env.SUPPORT_ENABLED !== "false" && !!me && !me.must_change_password && !me.mfa_setup_required && me.roles.some(r => ["ta", "lecturer", "staff", "admin"].includes(r))}>
           <Suspense fallback={null}><DemoFeatures /></Suspense>
           <SupportNotifications userId={process.env.SUPPORT_ENABLED !== "false" && me && !me.must_change_password && !me.mfa_setup_required && me.roles.some(r=>["ta","lecturer","staff","admin"].includes(r)) ? me.id : undefined}>
           <SessionActivityGuard />

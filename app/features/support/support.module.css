@@ -249,3 +249,8 @@
 .virtualMessages{display:flex;flex-direction:column;flex-shrink:0;width:100%}.virtualRow{display:flex;flex-direction:column;padding-bottom:15px;flex-shrink:0}.virtualRow .message{flex-shrink:0}
 .prepareImage{min-height:36px;padding:6px 8px;margin-bottom:4px}
 @media(max-width:480px){.pageHeader{flex-wrap:wrap;gap:4px}.headerControls{margin-inline-start:auto}}
+
+.reportCopy { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:14px; color:var(--ink-2); }
+.reportCopy button { white-space:normal; text-align:start; }
+.reportCopy p,.reportCopy textarea { width:100%; }
+.reportCopy textarea { min-width:0; border:1px solid var(--hairline); border-radius:8px; padding:10px; background:var(--panel-bg); color:var(--ink-1); font-size:16px; }

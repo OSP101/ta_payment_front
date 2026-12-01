@@ -6,7 +6,7 @@ import {
   AlertTriangle, Save, Upload, Download, CheckCircle2, Circle, XCircle, Clock3,
   IdCard, Wallet, FileSignature, CreditCard, BookOpen, FileText, Eye, EyeOff,
 } from "lucide-react";
-import { api, apiUrl, type Me, type UploadProgress } from "../../../lib/api";
+import { api, apiUrl, ApiError, errMessage, type Me, type UploadProgress } from "../../../lib/api";
 import { notify } from "../../../lib/notify";
 import {
   THAI_BANKS, findBank, normalizeAccountNo, normalizeNationalID, STUDENT_ID_PATTERN,
@@ -394,7 +394,10 @@ export default function ProfilePage() {
   const { t } = useI18n();
   const { data } = useSWR<Profile>(
     "/me/profile",
-    (p: string) => api.get<Profile>(p).catch(() => emptyProfile),
+    (p: string) => api.get<Profile>(p).catch(error => {
+      if (error instanceof ApiError && error.status === 404) return emptyProfile;
+      throw error; // Let SWR offer reporting instead of hiding a failed read.
+    }),
   );
   const { data: docs } = useSWR<Doc[]>("/me/documents");
   const { data: me } = useSWR<Me>("/me");
@@ -1062,7 +1065,7 @@ function CreditorFormStep({
         url = URL.createObjectURL(blob);
         setPreviewURL(url);
       } catch (e) {
-        if (!cancelled) setPreviewErr(e instanceof Error ? e.message : t("สร้างตัวอย่างไม่สำเร็จ"));
+        if (!cancelled) setPreviewErr(errMessage(e) || t("สร้างตัวอย่างไม่สำเร็จ"));
       }
     })();
     return () => {

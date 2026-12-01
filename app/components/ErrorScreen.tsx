@@ -1,4 +1,5 @@
 "use client";
+import { showProblem } from "../lib/problemReport";
 import { useEffect, useState } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { TriangleAlert } from "lucide-react";
@@ -71,8 +72,9 @@ export default function ErrorScreen({
             </button>
           </div>
         )}
-        <div className="mt-6 flex justify-center gap-2">
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button variant="primary" onPress={chunkFailure ? () => window.location.reload() : retry}>{t("ลองอีกครั้ง")}</Button>
+          <Button variant="secondary" onPress={() => showProblem(t("หน้านี้ทำงานผิดพลาด กรุณาลองใหม่อีกครั้ง"), ref ?? undefined)}>{t("แจ้งปัญหา")}</Button>
           <Button variant="secondary" onPress={() => window.location.assign("/")}>{t("กลับหน้าหลัก")}</Button>
         </div>
       </div>

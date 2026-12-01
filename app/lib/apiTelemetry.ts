@@ -1,3 +1,6 @@
+import { diagnosticPath } from "./diagnosticPath";
+export { diagnosticPath } from "./diagnosticPath";
+import { rememberDiagnostic } from "./problemReport";
 import * as Sentry from "@sentry/nextjs";
 
 export interface DiagnosticReference { requestId?: string; traceId?: string; edgeRequestId?: string }
@@ -14,16 +17,10 @@ export function responseReference(headers: Headers): DiagnosticReference {
   };
 }
 
-export function diagnosticPath(input: string): string {
-  const path = input.split(/[?#]/, 1)[0];
-  if (/\/(?:public|p)\//.test(path)) return "/public/[redacted]";
-  return path.replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi, ":id").replace(/\/\d+(?=\/|$)/g, "/:n").slice(0, 256);
-}
-
 // Only selected transport metadata leaves the browser. Never error bodies,
 // query strings, form values, cookies, or the native fetch exception message.
 export function recordAPI(input: string, method: string, started: number, response?: Response, failure?: unknown): void {
-  if (typeof window === "undefined" || !Sentry.isInitialized()) return;
+  if (typeof window === "undefined") return;
   if (failure instanceof Error && failure.name === "AbortError") return;
   const path = diagnosticPath(input);
   const reference = response ? responseReference(response.headers) : {};
@@ -31,6 +28,8 @@ export function recordAPI(input: string, method: string, started: number, respon
   const kind = failure instanceof Error && failure.name === "TimeoutError" ? "timeout" : response ? "http" : "network";
   const tags = { route: path, method: method.toUpperCase(), status: String(status), failure_kind: kind,
     request_id: reference.requestId, trace_id: reference.traceId, edge_request_id: reference.edgeRequestId };
+  rememberDiagnostic({ at: new Date().toISOString(), ...tags, duration_ms: Math.max(0, Math.round(performance.now() - started)) });
+  if (!Sentry.isInitialized()) return;
   Sentry.addBreadcrumb({ category: "api", level: status >= 500 || failure ? "error" : "info", message: `${method.toUpperCase()} ${path}`, data: { ...tags, duration_ms: Math.max(0, Math.round(performance.now() - started)) } });
   if (status >= 500 || failure) {
     Sentry.captureMessage("API request failed", { level: "error", tags, fingerprint: ["api-transport", method.toUpperCase(), path, String(status), kind] });

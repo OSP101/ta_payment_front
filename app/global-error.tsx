@@ -1,5 +1,6 @@
 "use client";
 import "./globals.css";
+import ProblemReportModal from "./components/ProblemReportModal";
 import ErrorScreen from "./components/ErrorScreen";
 import { clientLocale, tc } from "./lib/i18n/client";
 
@@ -19,6 +20,7 @@ export default function GlobalError({
       <body className="min-h-full flex flex-col bg-background">
         <title>{tc("ระบบขัดข้อง | COCO TAS")}</title>
         <ErrorScreen error={error} retry={unstable_retry} />
+        <ProblemReportModal canReport={false} />
       </body>
     </html>
   );

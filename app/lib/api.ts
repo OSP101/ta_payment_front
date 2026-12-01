@@ -1,3 +1,4 @@
+import { showProblem } from "./problemReport";
 // Small typed API client for the TA Payment backend.
 // Uses relative /api/v1/* which Next.js rewrites to the Fiber backend.
 //
@@ -729,8 +730,22 @@ async function uploadWithProgress<T>(
   });
 }
 
-/** Extract a user-safe message from any thrown value. */
+// The same error is often formatted again during rerenders (inline banners).
+// Offer reporting once per thrown object; a real retry creates a new error.
+const presentedErrors = new WeakSet<object>();
+
+/** Format an error and offer the shared report dialog in the browser. */
 export function errMessage(e: unknown): string {
+  const message = errorText(e);
+  const fresh = typeof e !== "object" || e === null || !presentedErrors.has(e);
+  if (typeof e === "object" && e !== null) presentedErrors.add(e);
+  if (typeof window !== "undefined" && fresh) queueMicrotask(() => showProblem(message,
+    e instanceof ApiError ? e.reference?.requestId ?? e.reference?.edgeRequestId : undefined,
+    e instanceof ApiError ? { status: e.status, code: e.code } : undefined));
+  return message;
+}
+
+function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     const reference = e.reference?.requestId ?? e.reference?.edgeRequestId;
     return reference && e.status >= 500 ? `${e.message} (${tc("รหัสอ้างอิง")}: ${reference})` : e.message;

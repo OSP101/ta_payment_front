@@ -1,14 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-async function moduleAt(path, sentry = {}) {
-  const code = ts.transpileModule(await readFile(path, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-  const context = { exports: {}, require: () => sentry, window: {}, performance: { now: () => 100 }, Error, Headers };
-  vm.runInNewContext(code, context);
-  return context.exports;
+async function moduleAt(modulePath, sentry = {}, browser = {}) {
+  const cache = new Map();
+  const load = file => {
+    file = pathResolve(file);
+    if (cache.has(file)) return cache.get(file);
+    const exports = {}; cache.set(file, exports);
+    const code = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+    const context = { exports, require: name => name.startsWith('.') ? load(path.join(path.dirname(file), name + '.ts')) : sentry,
+      window: {location: {pathname: '/staff/claims'}, dispatchEvent: () => false, ...browser}, performance: {now: () => 100}, process: {env: {}}, structuredClone, CustomEvent: class { constructor(type, options) { this.type=type; Object.assign(this, options); } }, Error, Headers };
+    vm.runInNewContext(code, context);
+    return exports;
+  };
+  const pathResolve = file => path.resolve(file);
+  return load(modulePath);
+
 }
 
 test('API failures carry validated references and exclude bodies and query strings', async () => {
@@ -34,4 +45,18 @@ test('browser scrubbing removes private links, console text, DOM text, extras an
   const serialized = JSON.stringify(event);
   for (const secret of ['bearer-secret','secret-cookie','secret-form','secret-console','secret-name','person@example.com','1100000000001']) assert.ok(!serialized.includes(secret), secret);
   assert.equal(maskDigits('550e8400-e29b-41d4-a716-446655440000'), '550e8400-e29b-41d4-a716-446655440000');
+});
+
+test('opt-in reports retain a bounded history without GlitchTip and scrub user descriptions', async () => {
+  let snapshot;
+  const report = await moduleAt('app/lib/problemReport.ts', {}, { dispatchEvent: event => {snapshot=event.detail; return false;} });
+  for (let i=0;i<30;i++) report.rememberDiagnostic({status:500, index:i});
+  const body = report.reportBody({message:'Error',history:[],page:'/claims',at:'now',release:'test'}, 'person@example.com 1100000000001 Bearer secret-token');
+  for(const secret of ['person@example.com','1100000000001','secret-token']) assert.ok(!body.includes(secret));
+  assert.equal(report.showProblem('Error'), true);
+  assert.equal(snapshot.history.length, 12);
+  assert.equal(snapshot.history[0].index, 18);
+  report.rememberDiagnostic({index:999});
+  assert.equal(snapshot.history[11].index,29);
+  assert.ok(body.length < 8000);
 });
