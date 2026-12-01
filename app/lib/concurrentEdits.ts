@@ -29,6 +29,17 @@ function atLeastAsRecent(candidate: string, current: string): boolean {
   return true;
 }
 
+// randomUUID is newer than the Web Crypto primitives available on mobile Safari.
+// Keep cryptographic randomness and the UUID v4 format on those browsers.
+function intentID(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function resetEditViews() { editViews.clear(); intents.clear(); }
 
 export function rememberEditViews(prefix: string, response: Response, write: boolean) {
@@ -89,7 +100,7 @@ export async function editRequestHeaders(prefix: string, path: string, init: Req
     const now = Date.now();
     let intent = intents.get(hash);
     if (!intent || now - intent.at > 60_000) {
-      intent = {key: crypto.randomUUID(), at: now}; intents.set(hash,intent);
+      intent = {key: intentID(), at: now}; intents.set(hash,intent);
     }
     headers["Idempotency-Key"] = intent.key;
     for (const [key,value] of intents) if (now-value.at>60_000) intents.delete(key);
