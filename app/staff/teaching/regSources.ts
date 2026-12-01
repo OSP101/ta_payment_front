@@ -1,5 +1,5 @@
-// Suspended for handover. Re-enable only together with the backend gate.
-export const REG_FETCH_ENABLED = false;
+// Keep this switch aligned with the backend REG gate.
+export const REG_FETCH_ENABLED = true;
 
 export type RegSource = "new" | "legacy";
 
