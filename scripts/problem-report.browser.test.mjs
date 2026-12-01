@@ -28,7 +28,7 @@ import {ApiError,errMessage} from ${JSON.stringify(path.join(root,'app/lib/api')
 import {toast} from ${JSON.stringify(path.join(root,'app/lib/toast'))};
 import {recordAPI} from ${JSON.stringify(path.join(root,'app/lib/apiTelemetry'))};
 const reportMessage={id:'550e8400-e29b-41d4-a716-446655440002',ticket_id:'550e8400-e29b-41d4-a716-446655440001',created_at:'2026-12-01T10:00:00Z',sender:'PRIVATE REQUESTER',body:${JSON.stringify('กดบันทึก person@example.com 1100000000001\n\n'+JSON.stringify({message:'บันทึกไม่สำเร็จ',page:'/claims',at:'2026-12-01T10:00:00Z',release:'test',history:[{route:'/claims',status:'500',request_id:'550e8400-e29b-41d4-a716-446655440000'}]}))}};
-export default function Page(){const [creditor,setCreditor]=useState(false);const [desk,setDesk]=useState(false);const [empty,setEmpty]=useState(false);return <><button onClick={()=>setCreditor(v=>!v)}>Toggle creditor</button>{creditor && <CreditorFormStep form={{first_name:'PRIVATE FORM VALUE',account_no:'1234567890'}} profileReady={true} onDone={()=>{}}/>}<button onClick={()=>setDesk(v=>!v)}>Toggle staff</button><button onClick={()=>setEmpty(v=>!v)}>Toggle description</button><ProblemReportCopy message={{...reportMessage,body:empty?reportMessage.body.slice(reportMessage.body.indexOf('{')):reportMessage.body}} enabled={desk}/><ProblemReportCopy message={{...reportMessage,body:'ordinary message'}} enabled={desk}/><ProblemReportCopy message={{...reportMessage,deleted_at:'now'}} enabled={desk}/><button onClick={()=>{recordAPI('/claims/550e8400-e29b-41d4-a716-446655440000?secret=hidden','POST',performance.now(),new Response(null,{status:500,headers:{'x-request-id':'550e8400-e29b-41d4-a716-446655440000'}}));toast.danger('บันทึกไม่สำเร็จ');}}>Trigger error</button><button onClick={()=>errMessage(new ApiError(409,'ข้อมูลถูกแก้ไขแล้ว','edit_conflict'))}>Inline error</button><Modal /></>}`);
+export default function Page(){const [creditor,setCreditor]=useState(false);const [active,setActive]=useState(true);const [revision,setRevision]=useState(0);const [desk,setDesk]=useState(false);const [empty,setEmpty]=useState(false);return <><button onClick={()=>setActive(v=>!v)}>Toggle active</button><button onClick={()=>setRevision(v=>v+1)}>Edit form</button><button onClick={()=>setCreditor(v=>!v)}>Toggle creditor</button>{creditor && <CreditorFormStep form={{first_name:'PRIVATE FORM VALUE',account_no:'1234567890',signature_svg:String(revision)}} active={active} profileReady={true} onDone={()=>{}}/>}<button onClick={()=>setDesk(v=>!v)}>Toggle staff</button><button onClick={()=>setEmpty(v=>!v)}>Toggle description</button><ProblemReportCopy message={{...reportMessage,body:empty?reportMessage.body.slice(reportMessage.body.indexOf('{')):reportMessage.body}} enabled={desk}/><ProblemReportCopy message={{...reportMessage,body:'ordinary message'}} enabled={desk}/><ProblemReportCopy message={{...reportMessage,deleted_at:'now'}} enabled={desk}/><button onClick={()=>{recordAPI('/claims/550e8400-e29b-41d4-a716-446655440000?secret=hidden','POST',performance.now(),new Response(null,{status:500,headers:{'x-request-id':'550e8400-e29b-41d4-a716-446655440000'}}));toast.danger('บันทึกไม่สำเร็จ');}}>Trigger error</button><button onClick={()=>errMessage(new ApiError(409,'ข้อมูลถูกแก้ไขแล้ว','edit_conflict'))}>Inline error</button><Modal /></>}`);
   server = spawn(process.execPath, [path.join(root,'node_modules/next/dist/bin/next'),'dev',fixture,'--webpack','--port','3471'], {cwd: root, env:{...process.env,NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe']});
   server.stdout.on('data',d=>log+=d); server.stderr.on('data',d=>log+=d);
   for(let i=0;;i++) {
@@ -95,6 +95,30 @@ export default function Page(){const [creditor,setCreditor]=useState(false);cons
     expect(body).toContain('550e8400-e29b-41d4-a716-446655440000'); expect(body).toContain('/claims/:id');
     for(const secret of ['person@example.com','1100000000001','secret=hidden']) expect(body).not.toContain(secret);
     await page.getByRole('button',{name:'ปิด',exact:true}).last().click(); await expect(dialog).toBeHidden();
+    // Signature edits must not spend the PDF quota while step 2 is collapsed.
+    let previews=0;
+    await page.route('**/api/v1/me/creditor-form/preview.pdf', async route=>{
+      previews++;
+      await route.fulfill({contentType:'application/pdf',body:'%PDF-1.7\nsynthetic preview'});
+    });
+    await page.getByText('Toggle active',{exact:true}).click();
+    await page.getByText('Toggle creditor',{exact:true}).click();
+    for(let n=0;n<16;n++) await page.getByText('Edit form',{exact:true}).click();
+    await page.waitForTimeout(650);
+    expect(previews).toBe(0);
+    await page.getByText('Toggle active',{exact:true}).click();
+    await expect.poll(()=>previews).toBe(1);
+    for(let n=0;n<16;n++) await page.getByText('Edit form',{exact:true}).click();
+    await expect.poll(()=>previews).toBe(2);
+    await page.waitForTimeout(650);
+    expect(previews).toBe(2);
+    await page.getByText('Edit form',{exact:true}).click();
+    await page.getByText('Toggle active',{exact:true}).click();
+    await page.waitForTimeout(650);
+    expect(previews).toBe(2);
+    await page.getByText('Toggle creditor',{exact:true}).click();
+    await page.getByText('Toggle active',{exact:true}).click();
+    await page.unroute('**/api/v1/me/creditor-form/preview.pdf');
     // The real creditor component used to catch preview errors without reporting.
     for (const mode of ['network', 'http']) {
       await page.route('**/api/v1/me/creditor-form/preview.pdf', async route => {

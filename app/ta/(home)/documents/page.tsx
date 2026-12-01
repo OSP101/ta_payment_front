@@ -638,6 +638,7 @@ export default function ProfilePage() {
                   <CreditorFormStep
                     form={form}
                     doc={findDoc(docs, "creditor_form")}
+                    active={expanded.has("creditor_form")}
                     profileReady={validateProfile(form, t) === null}
                     onDone={() => {
                       const next = STEP_META.find(s => s.n === step.n + 1)?.id;
@@ -1030,8 +1031,8 @@ function ProfileStep({
 /* -------------------------------------------------------------------------- */
 
 function CreditorFormStep({
-  form, doc, profileReady, onDone,
-}: { form: Profile; doc: Doc | undefined; profileReady: boolean; onDone: () => void }) {
+  form, doc, profileReady, active, onDone,
+}: { form: Profile; doc: Doc | undefined; profileReady: boolean; active: boolean; onDone: () => void }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const submitting = useRef(false);
@@ -1054,10 +1055,12 @@ function CreditorFormStep({
   useEffect(() => {
     setPreviewURL(null);
     setPreviewErr(null);
-    if (!profileReady) return;
+    if (!profileReady || !active) return;
     let url: string | null = null;
     let cancelled = false;
-    (async () => {
+    // Accordion panels stay mounted: never spend the PDF quota on signature
+    // strokes or edits in step 1. Coalesce hydration/rapid edits before sending.
+    const timer = setTimeout(async () => {
       try {
         const blob = await api.post<Blob>(
           `/me/creditor-form/preview.pdf${showGrid ? "?grid=1" : ""}`, form);
@@ -1067,13 +1070,14 @@ function CreditorFormStep({
       } catch (e) {
         if (!cancelled) setPreviewErr(errMessage(e) || t("สร้างตัวอย่างไม่สำเร็จ"));
       }
-    })();
+    }, 400);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
     // formKey (not form) so an identical object identity change doesn't refetch.
-  }, [formKey, profileReady, showGrid, previewAttempt]);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [formKey, profileReady, active, showGrid, previewAttempt]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   async function confirm() {
     if (submitting.current || !previewURL || previewErr) return;
