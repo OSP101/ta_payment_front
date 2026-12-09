@@ -7,5 +7,5 @@ export interface ScheduleChange {
  decision_reason: string; change_lock_reason?: string;
 }
 export interface ChangeAccess {
- appointment_issued: boolean; can_request_change: boolean; change_lock_reason: string;
+ appointment_issued: boolean; can_request_change: boolean; can_cancel_change?: boolean; change_lock_reason: string;
 }

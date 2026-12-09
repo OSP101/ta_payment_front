@@ -25,11 +25,11 @@ export default function ScheduleChangeReview({ticketId,desk}:{ticketId:string;de
   {r.status==="pending"&&<>
    {r.change_lock_reason&&<Alert status="warning" title={t("ไม่สามารถยืนยันแก้ไขข้อมูลได้")} description={r.change_lock_reason}/>}
    {desk?<>
-    <p className="text-sm text-muted">{t("ตรวจ PDF จาก REG เทียบกับรหัสวิชาและคาบที่ขอแก้ไขก่อนกดยืนยัน ระบบจะปรับตารางและคำนวณสถานะกับชั่วโมง TA ใหม่ทันที")}</p>
+    <p className="text-sm text-muted">{t("ตรวจ PDF จาก REG ก่อนยืนยัน ระบบจะพิจารณาสิทธิ์ TA ใหม่ทุกวิชาและตีกลับเวลาที่ผิดเงื่อนไข หากส่งออกเอกสารเบิกจ่ายแล้ว จะแจ้งเจ้าหน้าที่ตรวจสอบเอกสารเดิม")}</p>
     <FieldGroup label={t("เหตุผลการพิจารณา (ต้องระบุเมื่อปฏิเสธ)")}><TextArea aria-label={t("เหตุผลการพิจารณา (ต้องระบุเมื่อปฏิเสธ)")} value={reason} maxLength={2000} disabled={busy} onChange={e=>setReason(e.target.value)}/></FieldGroup>
     <div className="flex flex-wrap gap-2"><Button variant="primary" disabled={busy||!!r.change_lock_reason} onClick={()=>{setError("");setConfirm("approved");}}>{t("ยืนยันแก้ไขข้อมูลตามคำร้อง")}</Button><Button variant="secondary" disabled={busy||!reason.trim()} onClick={()=>{setError("");setConfirm("rejected");}}>{t("ปฏิเสธคำร้อง")}</Button></div>
    </>:<p className="text-sm text-muted">{t("คำร้องอยู่ระหว่างตรวจสอบ ตารางเรียนจะเปลี่ยนเมื่อเจ้าหน้าที่กดยืนยันเท่านั้น")}</p>}
   </>}
-  <ConfirmDialog open={!!confirm} onClose={()=>{if(!busy)setConfirm(null);}} title={t(confirm==="rejected"?"ปฏิเสธคำร้อง":"ยืนยันแก้ไขตารางเรียน")} message={<div className="space-y-2"><p>{t(confirm==="rejected"?"คำร้องจะถูกปฏิเสธพร้อมส่งเหตุผลให้ TA โดยไม่เปลี่ยนตารางเรียน":"ยืนยันว่าตรวจหลักฐาน REG แล้ว และให้ระบบเปลี่ยนตารางเรียนพร้อมคำนวณสถานะและชั่วโมงใหม่ตามคำร้องนี้")}</p>{error&&<p role="alert" className="text-danger-soft-foreground">{error}</p>}</div>} confirmLabel={t("ยืนยัน")} onConfirm={decide} isPending={busy}/>
+  <ConfirmDialog open={!!confirm} onClose={()=>{if(!busy)setConfirm(null);}} title={t(confirm==="rejected"?"ปฏิเสธคำร้อง":"ยืนยันแก้ไขตารางเรียน")} message={<div className="space-y-2"><p>{t(confirm==="rejected"?"คำร้องจะถูกปฏิเสธพร้อมส่งเหตุผลให้ TA โดยไม่เปลี่ยนตารางเรียน":"ยืนยันว่าตรวจหลักฐาน REG แล้ว ให้ระบบเปลี่ยนตารางเรียน ตรวจสิทธิ์ทุกวิชา และตีกลับบันทึกเวลาที่ผิดเงื่อนไขตามคำร้องนี้")}</p>{error&&<p role="alert" className="text-danger-soft-foreground">{error}</p>}</div>} confirmLabel={t("ยืนยัน")} onConfirm={decide} isPending={busy}/>
  </section>;
 }
