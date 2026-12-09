@@ -5844,5 +5844,10 @@
  "คำขอเดิมจะยังอยู่จนกว่าจะบันทึกข้อมูลใหม่สำเร็จ หลังออกใบแต่งตั้งแล้ว เจ้าหน้าที่เท่านั้นที่แก้ไขคำขอ TA ได้ ระบบจะคำนวณข้อมูลใหม่อัตโนมัติ": "The original request stays until the correction is saved. After an appointment order is issued, only staff can edit the TA request. The system recalculates automatically.",
  "การแก้ไขคำขอที่ส่งแล้ว": "Editing a submitted request",
  "ก่อนออกใบแต่งตั้งและก่อนมีการลงเวลาหรือเบิกจ่าย อาจารย์แก้ไขคำขอได้จากปุ่มแก้ไขในประวัติคำขอ หลังออกใบแต่งตั้งแล้ว ให้ติดต่อเจ้าหน้าที่เพื่อแก้ไขหรือเพิ่มคำขอ TA ผ่านหน้ารายวิชา เจ้าหน้าที่เท่านั้นที่แก้ไขได้ และระบบจะคำนวณข้อมูลใหม่พร้อมเก็บประวัติเดิม": "Before an appointment order or work and payout records exist, lecturers can edit requests from request history. Once an order is issued, contact staff to correct or extend the TA request through the course page. Only staff can make these changes; the system recalculates and retains history.",
- "หากออกหนังสือแล้ว อาจารย์และ TA ต้องติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอหรือตารางเรียน": "Once the order is issued, lecturers and TAs must contact staff to correct requests or class schedules."
+ "หากออกหนังสือแล้ว อาจารย์และ TA ต้องติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอหรือตารางเรียน": "Once the order is issued, lecturers and TAs must contact staff to correct requests or class schedules.",
+ "เจ้าหน้าที่เพิ่ม แก้ไข หรือลบคาบเรียนได้แม้ออกใบแต่งตั้งแล้ว เมื่อบันทึก ระบบจะคำนวณสถานะและชั่วโมง TA ใหม่อัตโนมัติ พร้อมเก็บประวัติการแก้ไข": "Staff can add, edit or remove classes after an appointment order is issued. Saving automatically recalculates TA status and hours and keeps an audit history.",
+ "กรุณาระบุรหัสวิชาหรือชื่อวิชาให้ครบทุกคาบ": "Enter a course code or course name for every class.",
+ "กรุณาระบุเวลาเริ่มและสิ้นสุดให้ถูกต้องทุกคาบ": "Enter valid start and end times for every class.",
+ "คาบเรียนที่ {n}": "Class {n}",
+ "ประเภทคาบ": "Class type"
 }

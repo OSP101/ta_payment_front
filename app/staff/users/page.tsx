@@ -1320,9 +1320,8 @@ const DAY_TH = [msg("อาทิตย์"), msg("จันทร์"), msg("�
 
 /**
  * Staff correction of a TA's own timetable. Once a TA has an approved request
- * in a term, the TA may only ADD classes (removing one would win back periods
- * the decision trimmed), and the save error tells them to contact staff — this
- * is where staff do it. The save goes through PUT /users/:id/schedule, audited
+ * in a term, this is the staff correction path. After appointment, TA
+ * self-service is read-only; staff can add, edit or remove classes here. The save goes through PUT /users/:id/schedule, audited
  * under the staff member, and re-runs pending request decisions like a TA save.
  */
 function TimetableCorrectionModal({ user, onClose }: { user: User; onClose: () => void }) {
@@ -1333,88 +1332,80 @@ function TimetableCorrectionModal({ user, onClose }: { user: User; onClose: () =
     if (!termId && terms?.length) setTermId((terms.find(t => t.is_active) ?? terms[0]).id);
   }, [terms, termId]);
   const key = termId ? `/users/${user.id}/schedule?term_id=${termId}` : null;
-  const { data, isLoading } = useSWR<{ blocks: ClassBlockRow[]; locked: boolean; lock_reason: string }>(key);
-  const [removed, setRemoved] = useState<Set<number>>(new Set());
+  const { data, error, isLoading } = useSWR<{ blocks: ClassBlockRow[]; locked: boolean; lock_reason: string }>(key);
+  const [draft, setDraft] = useState<{ key: string; blocks: ClassBlockRow[] } | null>(null);
   const [pending, setPending] = useState(false);
-  useEffect(() => { setRemoved(new Set()); }, [key]);
+  const [err, setErr] = useState<string | null>(null);
+  const dirty = !!key && draft?.key === key;
+  const blocks = dirty ? draft.blocks : (data?.blocks ?? []);
+  const frozen = pending || !data || !!data.locked;
 
-  const blocks = data?.blocks ?? [];
-  const hhmm = (t: string) => t.slice(0, 5);
-
+  function change(next: ClassBlockRow[]) {
+    if (!key || frozen) return;
+    setDraft({ key, blocks: next });
+    setErr(null);
+  }
+  function patch(index: number, value: Partial<ClassBlockRow>) {
+    change(blocks.map((block, i) => i === index ? { ...block, ...value } : block));
+  }
   async function save() {
-    if (!key) return;
-    setPending(true);
+    if (!key || frozen) return;
+    for (const block of blocks) {
+      if (block.is_wba) continue;
+      if (!(block.course_code || block.course_name || block.course_label)?.trim()) {
+        setErr(t("กรุณาระบุรหัสวิชาหรือชื่อวิชาให้ครบทุกคาบ")); return;
+      }
+      if (!/^\d{2}:\d{2}/.test(block.start_time) || !/^\d{2}:\d{2}/.test(block.end_time) || block.start_time.slice(0, 5) >= block.end_time.slice(0, 5)) {
+        setErr(t("กรุณาระบุเวลาเริ่มและสิ้นสุดให้ถูกต้องทุกคาบ")); return;
+      }
+    }
+    setPending(true); setErr(null);
     try {
-      await api.put(key, blocks.filter((_, i) => !removed.has(i)));
+      await api.put(key, blocks);
       await mutate(key);
+      await mutate(cacheKey => typeof cacheKey === "string" && (cacheKey.startsWith("/ta-requests") || cacheKey.startsWith("/me/assignments") || cacheKey.includes("budget")));
       notify.success(t("บันทึกตารางเรียนของผู้ช่วยสอนแล้ว"));
       onClose();
     } catch (e) {
-      notify.error(e);
+      setErr(errMessage(e));
     } finally {
       setPending(false);
     }
   }
+  function textField(index: number, label: string, field: "course_code" | "course_name" | "sec_no" | "start_time" | "end_time", type = "text") {
+    return <HTextField value={(blocks[index][field] ?? "").slice(0, type === "time" ? 5 : undefined)} onChange={value => patch(index, { [field]: value })} isDisabled={frozen}>
+      <HLabel>{t(label)}</HLabel><HInput type={type} />
+    </HTextField>;
+  }
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={t("ตารางเรียนของ {name}", { name: formatFullName(user) })}
-      size="lg"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>{t("ยกเลิก")}</Button>
-          <Button variant="primary" onClick={save} disabled={pending || removed.size === 0 || !!data?.locked}>
-            {t("บันทึกการแก้ไข")}
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <TermSelect terms={terms} value={termId} onChange={setTermId} className="w-48" />
-        <p className="text-sm text-muted">
-          {t("ใช้เมื่อตารางเรียนของผู้ช่วยสอนเปลี่ยนจริง (เช่น ถอนวิชา) หลังคำขอ TA ได้รับอนุมัติแล้ว ผู้ช่วยสอนเพิ่มคาบเองได้ แต่ลบหรือลดคาบเองไม่ได้ การบันทึกที่นี่จะถูกบันทึกในประวัติการใช้งาน")}
-        </p>
+    <Modal open onClose={pending ? () => {} : onClose} title={t("ตารางเรียนของ {name}", { name: formatFullName(user) })} size="lg"
+      footer={<><Button variant="ghost" onClick={onClose} disabled={pending}>{t("ยกเลิก")}</Button><Button variant="primary" onClick={save} disabled={frozen || !dirty} isPending={pending}>{t("บันทึกการแก้ไข")}</Button></>}>
+      <div className="space-y-4">
+        <TermSelect terms={terms} value={termId} onChange={value => { setTermId(value); setErr(null); }} isDisabled={pending} className="w-48" />
+        <p className="text-sm text-muted">{t("เจ้าหน้าที่เพิ่ม แก้ไข หรือลบคาบเรียนได้แม้ออกใบแต่งตั้งแล้ว เมื่อบันทึก ระบบจะคำนวณสถานะและชั่วโมง TA ใหม่อัตโนมัติ พร้อมเก็บประวัติการแก้ไข")}</p>
         {data?.locked && <Alert status="warning" title={t("แก้ไขไม่ได้")} description={data.lock_reason} />}
-        {isLoading ? (
-          <SkelList />
-        ) : blocks.length === 0 ? (
-          <p className="text-sm text-muted">{t("ยังไม่มีตารางเรียนในภาคเรียนนี้")}</p>
-        ) : (
-          <ul className="divide-y divide-[var(--hairline)] rounded-lg border border-[var(--hairline)]">
-            {blocks.map((b, i) => {
-              const gone = removed.has(i);
-              return (
-                <li key={i} className={`flex items-center justify-between gap-3 px-3 py-2 text-sm ${gone ? "opacity-50 line-through" : ""}`}>
-                  <span>
-                    {b.is_wba ? t("WBA (ไม่มีตารางเรียน)") : (
-                      t.rich("{code} {name} วัน{day} {start}–{end} น.", {
-                        code: <b>{b.course_code || b.course_label}</b>,
-                        name: b.course_name,
-                        day: DAY_TH[b.day_of_week] ? t(DAY_TH[b.day_of_week]) : b.day_of_week,
-                        start: hhmm(b.start_time),
-                        end: hhmm(b.end_time),
-                      })
-                    )}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!!data?.locked}
-                    onClick={() => setRemoved(prev => {
-                      const next = new Set(prev);
-                      if (next.has(i)) next.delete(i); else next.add(i);
-                      return next;
-                    })}
-                  >
-                    <Trash2 size={14} /> {gone ? t("เลิกลบ") : t("ลบคาบนี้")}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+        {(err || error) && <Alert status="danger" title={t("บันทึกไม่สำเร็จ")} description={err || errMessage(error)} />}
+        {isLoading || !data ? <SkelList /> : blocks.length === 0 ? <p className="text-sm text-muted">{t("ยังไม่มีตารางเรียนในภาคเรียนนี้")}</p> : (
+          <div className="divide-y divide-border">
+            {blocks.map((block, index) => <fieldset key={block.id ?? index} disabled={frozen} className="space-y-3 py-4 first:pt-0">
+              <legend className="sr-only">{t("คาบเรียนที่ {n}", { n: index + 1 })}</legend>
+              {block.is_wba ? <p>{t("WBA (ไม่มีตารางเรียน)")}</p> : <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{textField(index, "รหัสวิชา", "course_code")}{textField(index, "ชื่อวิชา", "course_name")}</div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {textField(index, "กลุ่มเรียน", "sec_no")}
+                  <FieldGroup label={t("ประเภทคาบ")}><Select aria-label={t("ประเภทคาบ")} disabled={frozen} value={block.kind ?? ""} onChange={event => patch(index, { kind: event.target.value })}><option value="">{t("ไม่ระบุ")}</option><option value="lecture">{t("บรรยาย")}</option><option value="lab">{t("ปฏิบัติการ")}</option></Select></FieldGroup>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <FieldGroup label={t("วัน")}><Select aria-label={t("วัน")} disabled={frozen} value={block.day_of_week} onChange={event => patch(index, { day_of_week: Number(event.target.value) })}>{DAY_TH.map((day, i) => <option key={i} value={i}>{t(day)}</option>)}</Select></FieldGroup>
+                  {textField(index, "เวลาเริ่ม", "start_time", "time")}{textField(index, "เวลาสิ้นสุด", "end_time", "time")}
+                </div>
+              </>}
+              <Button variant="ghost" size="sm" disabled={frozen} onClick={() => change(blocks.filter((_, i) => i !== index))}><Trash2 size={14} />{t("ลบคาบนี้")}</Button>
+            </fieldset>)}
+          </div>
         )}
+        <Button variant="secondary" disabled={frozen} onClick={() => change([...blocks, { id: crypto.randomUUID(), course_code: "", course_name: "", kind: "lecture", sec_no: "", day_of_week: 1, start_time: "09:00", end_time: "10:00" }])}><Plus size={16} />{t("เพิ่มคาบเรียน")}</Button>
       </div>
     </Modal>
   );
