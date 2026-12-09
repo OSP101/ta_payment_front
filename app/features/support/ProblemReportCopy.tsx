@@ -6,24 +6,14 @@ import { maskDigits } from "../../lib/errorReporting";
 import { useI18n } from "../../lib/i18n/client";
 import type { Message } from "./types";
 import styles from "./support.module.css";
-
-function isProblemReport(body: string): boolean {
- const start = body.lastIndexOf("\n\n{");
- const payload = start >= 0 ? body.slice(start + 2) : body.trim();
- if (!payload.startsWith("{")) return false;
- try {
-  const report = JSON.parse(payload);
-  return typeof report.message === "string" && typeof report.page === "string" &&
-   typeof report.at === "string" && typeof report.release === "string" && Array.isArray(report.history);
- } catch { return false; }
-}
+import { parseProblemReport } from "./problemReportView";
 
 /** Copy only the selected report, never the requester's identity or other chat messages. */
 export default function ProblemReportCopy({ message, enabled }: { message: Message; enabled: boolean }) {
  const { t } = useI18n();
  const [copied, setCopied] = useState(false);
  const [failed, setFailed] = useState(false);
- if (!enabled || message.deleted_at || !isProblemReport(message.body)) return null;
+ if (!enabled || message.deleted_at || !parseProblemReport(message.body)) return null;
  const text = maskDigits([
   t("รายละเอียดปัญหา"),
   t("รหัสเรื่อง: {id}", { id: message.ticket_id }),

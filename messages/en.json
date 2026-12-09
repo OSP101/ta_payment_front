@@ -5920,5 +5920,19 @@
  "โหลดรายละเอียดคำร้องไม่สำเร็จ": "Could not load request details",
  "ไม่มีรหัสวิชาในตารางเรียนปัจจุบันให้ยื่นคำร้อง กรุณาติดต่อเจ้าหน้าที่ผ่านศูนย์ช่วยเหลือ": "Your current timetable has no course codes to select. Contact staff through the Help Center.",
  "ไม่สามารถยืนยันแก้ไขข้อมูลได้": "This correction cannot be approved",
- "ก่อนออกใบแต่งตั้ง เจ้าหน้าที่แก้ไขหรือรีเซ็ตตารางเรียนได้ตามช่องทางปกติ หลังออกใบแต่งตั้ง ต้องให้ TA ยื่นคำร้องพร้อม PDF จาก REG และตรวจคำร้องในศูนย์ช่วยเหลือ เมื่อมีการส่งเวลาแล้วจะแก้ไขไม่ได้": "Before an appointment order is issued, staff can correct or reset timetables through the usual channels. Afterwards, TAs must submit a REG PDF request for review in the Help Center. Once work logs are submitted, corrections are locked."
+ "ก่อนออกใบแต่งตั้ง เจ้าหน้าที่แก้ไขหรือรีเซ็ตตารางเรียนได้ตามช่องทางปกติ หลังออกใบแต่งตั้ง ต้องให้ TA ยื่นคำร้องพร้อม PDF จาก REG และตรวจคำร้องในศูนย์ช่วยเหลือ เมื่อมีการส่งเวลาแล้วจะแก้ไขไม่ได้": "Before an appointment order is issued, staff can correct or reset timetables through the usual channels. Afterwards, TAs must submit a REG PDF request for review in the Help Center. Once work logs are submitted, corrections are locked.",
+ "มุมมองการอ่าน": "Reading view",
+ "มุมมองเจ้าหน้าที่": "Staff view",
+ "มุมมองผู้พัฒนา": "Developer view",
+ "ดูข้อมูลเทคนิคและคัดลอกรายงานเพื่อตรวจสอบ": "Inspect technical details and copy the report.",
+ "อ่านคำอธิบายและข้อความแจ้งเตือน โดยซ่อนข้อมูลเทคนิค": "Read the description and system message with technical details hidden.",
+ "มีข้อความที่ยังไม่อ่าน": "Unread messages",
+ "ผู้แจ้ง": "Requester",
+ "รายงานปัญหาการใช้งาน": "Usage issue report",
+ "ผู้ใช้แจ้ง": "Reported by the user",
+ "ข้อความแจ้งเตือนจากระบบ": "System message",
+ "ข้อมูลรายงานแบบ JSON": "Report JSON",
+ "รุ่นของระบบ": "System version",
+ "เปิดอ่านรายละเอียดข้อความ": "Open message details",
+ "หน้าที่พบปัญหา": "Page where the issue occurred"
 }

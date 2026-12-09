@@ -6,6 +6,7 @@ import path from 'node:path';
 import https from 'node:https';
 import {tmpdir} from 'node:os';
 
+const supportVersion=JSON.parse(await readFile(new URL('../app/features/support/manifest.json',import.meta.url),'utf8')).version;
 const fixture = JSON.parse(await readFile(process.env.SUPPORT_FIXTURE, 'utf8'));
 const secure=process.env.SUPPORT_BROWSER_ENGINE==='webkit';
 const origin = `${secure?'https':'http'}://localhost:3457`;
@@ -119,10 +120,10 @@ try {
  await expect(hostPage).toHaveURL(`${origin}/docs/ta`);
  await expect(ta.page.getByRole('heading', { name: 'ศูนย์ช่วยเหลือ', exact: true })).toBeVisible({ timeout: 90000 });
  await expect(ta.page.getByRole('textbox', { name: 'ค้นหาเรื่อง', exact: true })).toBeVisible();
- await expect(ta.page.getByText('v.0.2.0', {exact:true})).toBeVisible();
+ await expect(ta.page.getByText(`v.${supportVersion}`, {exact:true})).toBeVisible();
  await expect(ta.page.locator('footer')).toHaveCount(0);
  await expect(ta.page.getByRole('navigation')).toHaveCount(0);
- await expect(ta.page).toHaveTitle('ศูนย์ช่วยเหลือ v.0.2.0');
+ await expect(ta.page).toHaveTitle(`ศูนย์ช่วยเหลือ v.${supportVersion}`);
  const bounds = await ta.page.getByRole('main').boundingBox();
  if (!bounds || bounds.x !== 0 || bounds.y !== 0 || bounds.width !== 1440 || bounds.height !== 1000) throw Error('Help Center does not fill the viewport');
  await ta.page.getByRole('button', { name: 'สอบถาม / แจ้งปัญหา', exact: true }).click();
@@ -222,7 +223,7 @@ try {
  await expect(mobile.page.getByText('กำลังเชื่อมต่อแชตสดใหม่', {exact:false})).toHaveCount(0, {timeout:15000});
  if (await mobile.page.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.documentElement.scrollHeight > innerHeight)) throw Error('mobile viewport overflow');
  await expect(mobile.page.locator('footer')).toHaveCount(0);
- await expect(mobile.page.getByText('v.0.2.0', {exact:true})).toBeVisible();
+ await expect(mobile.page.getByText(`v.${supportVersion}`, {exact:true})).toBeVisible();
  await mobile.page.screenshot({ path: path.join(output, 'mobile-user.png'), fullPage: true });
  const lecturer = await actor('lecturer');
  const denied = await lecturer.context.request.get(`${origin}/api/v1/support/tickets/${ticket.id}/messages`);

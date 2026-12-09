@@ -4,6 +4,12 @@ Help Center has its own application version in `manifest.json`. Update that
 version for Help Center releases, including changes to its backend module.
 TA Payment's version in the root `package.json` belongs to the host app.
 
+## 0.3.0
+
+- Added staff and developer reading views for problem reports, with a per-account session preference.
+- Showed user descriptions and system messages before technical JSON; kept original report copying in developer view.
+- Separated requester names, case subjects, message previews and status labels in light/dark and mobile layouts.
+
 ## 0.2.0
 
 - Added paginated/searchable case queues, category/priority filters and agent transfer.

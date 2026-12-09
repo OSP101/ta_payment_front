@@ -256,5 +256,20 @@
  "ลูกศร": "Arrow",
  "เก็บเรื่องและข้อความที่ส่งแล้วไม่หมดอายุ": "Sent cases and messages are kept indefinitely.",
  "โหลดรายละเอียดใหม่": "Reload case details",
- "{n} นาที": "{n} minutes"
+ "{n} นาที": "{n} minutes",
+ "มุมมองการอ่าน": "Reading view",
+ "มุมมองเจ้าหน้าที่": "Staff view",
+ "มุมมองผู้พัฒนา": "Developer view",
+ "ดูข้อมูลเทคนิคและคัดลอกรายงานเพื่อตรวจสอบ": "Inspect technical details and copy the report.",
+ "อ่านคำอธิบายและข้อความแจ้งเตือน โดยซ่อนข้อมูลเทคนิค": "Read the description and system message with technical details hidden.",
+ "มีข้อความที่ยังไม่อ่าน": "Unread messages",
+ "ผู้แจ้ง": "Requester",
+ "รายงานปัญหาการใช้งาน": "Usage issue report",
+ "ผู้ใช้แจ้ง": "Reported by the user",
+ "ข้อความแจ้งเตือนจากระบบ": "System message",
+ "ข้อมูลทางเทคนิค": "Technical details",
+ "ข้อมูลรายงานแบบ JSON": "Report JSON",
+ "รุ่นของระบบ": "System version",
+ "เปิดอ่านรายละเอียดข้อความ": "Open message details",
+ "หน้าที่พบปัญหา": "Page where the issue occurred"
 }
