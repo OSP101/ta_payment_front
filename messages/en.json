@@ -5838,5 +5838,11 @@
  "คัดลอกไม่สำเร็จ เลือกข้อความด้านล่างเพื่อคัดลอกด้วยตนเอง": "Could not copy. Select the text below to copy it manually.",
  "รายละเอียดปัญหาสำหรับคัดลอก": "Problem details to copy",
  "บันทึกจาก REG ถือเป็นการยืนยันปรับงบ": "Saving REG data confirms the budget adjustment",
- "เมื่อกดบันทึก ระบบจะปรับจำนวนนักศึกษาและงบตามข้อมูลที่ตรวจสอบแล้ว รวมถึงวิชาที่มี TA อนุมัติอยู่": "Saving applies the reviewed student counts and adjusts course budgets, including courses with approved TAs."
+ "เมื่อกดบันทึก ระบบจะปรับจำนวนนักศึกษาและงบตามข้อมูลที่ตรวจสอบแล้ว รวมถึงวิชาที่มี TA อนุมัติอยู่": "Saving applies the reviewed student counts and adjusts course budgets, including courses with approved TAs.",
+ "ออกใบแต่งตั้งแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอ TA": "An appointment order has been issued. Contact staff to correct or extend the TA request.",
+ "การแก้ไขตารางเรียนและคำขอ TA": "Class schedule and TA request corrections",
+ "คำขอเดิมจะยังอยู่จนกว่าจะบันทึกข้อมูลใหม่สำเร็จ หลังออกใบแต่งตั้งแล้ว เจ้าหน้าที่เท่านั้นที่แก้ไขคำขอ TA ได้ ระบบจะคำนวณข้อมูลใหม่อัตโนมัติ": "The original request stays until the correction is saved. After an appointment order is issued, only staff can edit the TA request. The system recalculates automatically.",
+ "การแก้ไขคำขอที่ส่งแล้ว": "Editing a submitted request",
+ "ก่อนออกใบแต่งตั้งและก่อนมีการลงเวลาหรือเบิกจ่าย อาจารย์แก้ไขคำขอได้จากปุ่มแก้ไขในประวัติคำขอ หลังออกใบแต่งตั้งแล้ว ให้ติดต่อเจ้าหน้าที่เพื่อแก้ไขหรือเพิ่มคำขอ TA ผ่านหน้ารายวิชา เจ้าหน้าที่เท่านั้นที่แก้ไขได้ และระบบจะคำนวณข้อมูลใหม่พร้อมเก็บประวัติเดิม": "Before an appointment order or work and payout records exist, lecturers can edit requests from request history. Once an order is issued, contact staff to correct or extend the TA request through the course page. Only staff can make these changes; the system recalculates and retains history.",
+ "หากออกหนังสือแล้ว อาจารย์และ TA ต้องติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอหรือตารางเรียน": "Once the order is issued, lecturers and TAs must contact staff to correct requests or class schedules."
 }

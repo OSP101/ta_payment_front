@@ -30,6 +30,7 @@ interface Section {
 }
 interface TC {
   id: string;
+  term_id: string;
   code: string;
   alt_codes?: string[];
   name_th: string;
@@ -127,6 +128,7 @@ export default function TACoursePage({ params }: { params: Promise<{ tcId: strin
   const { t } = useI18n();
   const courseKey = tcId ? `/teaching-courses/${tcId}` : null;
   const { data: course, error: courseError } = useSWR<TC>(courseKey);
+  const { data: scheduleAccess } = useSWR<{locked: boolean; lock_reason: string}>(course?.term_id ? `/me/schedule?term_id=${course.term_id}` : null);
   const { data: status } = useSWR<TAStatus[]>("/dashboard/ta/me");
   const { data: myAssignments, error: assignmentsError } = useSWR<Assignment[]>(
     tcId ? `/me/assignments?teaching_course_id=${tcId}` : null,
@@ -191,6 +193,7 @@ export default function TACoursePage({ params }: { params: Promise<{ tcId: strin
         </Panel>
       ) : (
         <>
+          {scheduleAccess?.locked && <div className="mb-4"><Alert status="warning" title={t("การแก้ไขตารางเรียนและคำขอ TA")} description={scheduleAccess.lock_reason} /></div>}
           {/* Hours + stage summary */}
           <div data-tour="ta-course-stats" className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <StatCard

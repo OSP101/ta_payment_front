@@ -1119,7 +1119,7 @@ function RequestFormSection({
   const scopeLabel = scope === "lecture" ? t("บรรยาย") : scope === "lab" ? t("ปฏิบัติการ") : t("บรรยาย+ปฏิบัติการ");
   return (
     <div className={styles.form}>
-      {editing && <Alert status="accent" title={t("แก้ไขคำขอ")} description={t("คำขอเดิมจะยังอยู่จนกว่าจะบันทึกข้อมูลใหม่สำเร็จ หากออกใบแต่งตั้งแล้วจะบันทึกการแก้ไขไม่ได้")} action={<Button variant="secondary" onClick={onCancelEdit}>{t("ออกจากการแก้ไข")}</Button>} />}
+      {editing && <Alert status="accent" title={t("แก้ไขคำขอ")} description={t("คำขอเดิมจะยังอยู่จนกว่าจะบันทึกข้อมูลใหม่สำเร็จ หลังออกใบแต่งตั้งแล้ว เจ้าหน้าที่เท่านั้นที่แก้ไขคำขอ TA ได้ ระบบจะคำนวณข้อมูลใหม่อัตโนมัติ")} action={<Button variant="secondary" onClick={onCancelEdit}>{t("ออกจากการแก้ไข")}</Button>} />}
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <div className="w-8 h-8 rounded-lg bg-accent-soft text-accent-soft-foreground flex items-center justify-center shrink-0">
           <Send size={16} />

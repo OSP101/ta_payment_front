@@ -30,6 +30,8 @@ export interface TARequestRow {
   dropped_count?: number;
   /** Server's own verdict on whether Cancel would currently succeed. */
   can_cancel?: boolean;
+  can_staff_edit?: boolean;
+  appointment_issued?: boolean;
   /** The officer who filed it for the lecturer; absent when the lecturer did. */
   submitted_by_name?: string;
 }
@@ -90,6 +92,7 @@ function buildColumns(
   onDetail: (id: string) => void,
   onCancel: (id: string) => void,
   onEdit?: (id: string) => void,
+  staff = false,
 ): DataColumn<TARequestRow>[] { return [
   {
     id: "submitted_at", width: 150, label: t("วันที่ยื่นคำขอ"), sortable: true, isRowHeader: true,
@@ -109,7 +112,7 @@ function buildColumns(
     id: "ta_names", width: 200, label: t("ผู้ช่วยสอน"), sortable: true,
     sortValue: r => r.ta_names ?? "",
     render: r => r.ta_names
-      ? <span className="text-ink-1">{r.ta_names}</span>
+      ? <div className="space-y-1"><span className="text-ink-1">{r.ta_names}</span>{r.appointment_issued && !staff && <p className="text-xs text-muted">{t("ออกใบแต่งตั้งแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอ TA")}</p>}</div>
       : <Chip tone="brand">{t("{n} คน", { n: r.ta_count ?? 0 })}</Chip>,
   },
   {
@@ -173,7 +176,7 @@ function buildColumns(
           </Button>
           <Tooltip.Content className="text-xs">{t("ดูรายละเอียด ใครถูกส่งไปในรอบนี้บ้าง")}</Tooltip.Content>
         </Tooltip>
-        {r.can_cancel && (r.ta_count ?? 1) === 1 && onEdit && (
+        {(r.can_cancel || (staff && r.can_staff_edit)) && (r.ta_count ?? 1) === 1 && onEdit && (
           <Tooltip delay={0}>
             <Button isIconOnly variant="tertiary" size="sm" aria-label={t("แก้ไขคำขอ")} onPress={() => onEdit(r.id)}><Pencil size={16} /></Button>
             <Tooltip.Content className="text-xs">{t("แก้ไขคำขอ")}</Tooltip.Content>
@@ -362,6 +365,8 @@ export function RequestsTable({
   emptyDescription?: string;
 }) {
   const { t, intl } = useI18n();
+  const { data: me } = useSWR<{roles: string[]}>("/me");
+  const staff = !!me?.roles.some(role => role === "staff" || role === "admin");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -412,7 +417,7 @@ export function RequestsTable({
         pageSize={10}
         emptyTitle={t("ยังไม่มีคำขอ")}
         emptyDescription={t(emptyDescription)}
-        columns={buildColumns(t, intl, setDetailId, setCancelId, onEdit)}
+        columns={buildColumns(t, intl, setDetailId, setCancelId, onEdit, staff)}
       />
       <RequestDetailModal id={detailId} onClose={() => setDetailId(null)} />
       <ConfirmDialog
