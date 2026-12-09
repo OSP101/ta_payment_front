@@ -8,6 +8,7 @@ import { api, ApiError, type Term, type Me } from "../../../lib/api";
 import { notify } from "../../../lib/notify";
 import type { IcsImportResult } from "../../../lib/ics";
 import ScheduleImportModal from "../../../components/ScheduleImportModal";
+import ScheduleChangeRequests from "../../../features/schedule-change/ScheduleChangeRequests";
 import TermSelect from "../../../components/TermSelect";
 import ScheduleGrid, {
   type Block, type BlockKind, type DraftRange,
@@ -159,8 +160,8 @@ function TASchedulePage() {
     }
   }, [terms, termId, termParam]);
 
-  interface ScheduleResp { blocks: Block[]; locked: boolean; lock_reason: string }
-  const { data: sched } = useSWR<ScheduleResp>(termId ? `/me/schedule?term_id=${termId}` : null);
+  interface ScheduleResp { blocks: Block[]; locked: boolean; lock_reason: string; appointment_issued: boolean; can_request_change: boolean; change_lock_reason: string }
+  const { data: sched } = useSWR<ScheduleResp>(termId ? `/me/schedule?term_id=${termId}` : null, { refreshInterval: 10000 });
   const blocks = sched?.blocks;
   // Read-only once staff have exported this term's payout documents. The
   // schedule feeds the clash rules that decided which hours were payable, so
@@ -516,6 +517,8 @@ function TASchedulePage() {
           />
         </div>
       )}
+
+      {sched && <ScheduleChangeRequests key={termId} termId={termId} blocks={sched.blocks} access={sched} />}
 
       {/* No page-level "มีคาบเรียนที่จัดชั้นซ้อนกัน" banner: overlapping is
           allowed and needs no action, so a standing alert about it only pushed

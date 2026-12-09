@@ -1383,7 +1383,7 @@ function TimetableCorrectionModal({ user, onClose }: { user: User; onClose: () =
       footer={<><Button variant="ghost" onClick={onClose} disabled={pending}>{t("ยกเลิก")}</Button><Button variant="primary" onClick={save} disabled={frozen || !dirty} isPending={pending}>{t("บันทึกการแก้ไข")}</Button></>}>
       <div className="space-y-4">
         <TermSelect terms={terms} value={termId} onChange={value => { setTermId(value); setErr(null); }} isDisabled={pending} className="w-48" />
-        <p className="text-sm text-muted">{t("เจ้าหน้าที่เพิ่ม แก้ไข หรือลบคาบเรียนได้แม้ออกใบแต่งตั้งแล้ว เมื่อบันทึก ระบบจะคำนวณสถานะและชั่วโมง TA ใหม่อัตโนมัติ พร้อมเก็บประวัติการแก้ไข")}</p>
+        <p className="text-sm text-muted">{t("ก่อนออกใบแต่งตั้ง เจ้าหน้าที่แก้ไขหรือรีเซ็ตตารางเรียนได้ตามช่องทางปกติ หลังออกใบแต่งตั้ง ต้องให้ TA ยื่นคำร้องพร้อม PDF จาก REG และตรวจคำร้องในศูนย์ช่วยเหลือ เมื่อมีการส่งเวลาแล้วจะแก้ไขไม่ได้")}</p>
         {data?.locked && <Alert status="warning" title={t("แก้ไขไม่ได้")} description={data.lock_reason} />}
         {(err || error) && <Alert status="danger" title={t("บันทึกไม่สำเร็จ")} description={err || errMessage(error)} />}
         {isLoading || !data ? <SkelList /> : blocks.length === 0 ? <p className="text-sm text-muted">{t("ยังไม่มีตารางเรียนในภาคเรียนนี้")}</p> : (

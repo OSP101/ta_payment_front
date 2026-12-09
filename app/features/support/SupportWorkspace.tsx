@@ -12,6 +12,7 @@ import { useSupport } from "./SupportProvider";
 import type { Attachment, Draft, Message, MessagePage, PendingMessage, Ticket } from "./types";
 import { statuses } from "./types";
 import styles from "./support.module.css";
+import ScheduleChangeReview from "../schedule-change/ScheduleChangeReview";
 import SupportHeader from "./SupportHeader";
 import ProblemReportCopy from "./ProblemReportCopy";
 import SupportImageEditor from "./SupportImageEditor";
@@ -142,6 +143,7 @@ export function ChatThread({ ticketId, ticket, compact = false }: { ticketId: st
   {item?.context_path && <div className={styles.context}>{t("หน้าที่แจ้งปัญหา")}: <Link href={item.context_path} target="_blank" rel="noopener noreferrer">{item.context_path}</Link></div>}
   {!s.connected && <div className={styles.connection} role="status">{t("กำลังเชื่อมต่อแชตสดใหม่ · ยังส่งข้อความได้ ระบบจะตรวจข้อความใหม่เป็นระยะ")}</div>}
   <div ref={scroll} className={styles.messages} aria-label={t("ข้อความสนทนา")} onScroll={() => { const el = scroll.current; if (!el) return; nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 70; setAtBottom(nearBottom.current); if (nearBottom.current) setNewBelow(false); }}>
+   <ScheduleChangeReview ticketId={ticketId} desk={!!s.meta?.desk}/>
    {!results && (more ?? data?.has_more) && <button className={styles.loadMore} disabled={loadingOld} onClick={() => void loadOlder()}>{loadingOld ? t("กำลังโหลด…") : t("โหลดข้อความก่อนหน้า")}</button>}
    {!data && !loadError && <div className={styles.empty} role="status"><LoaderCircle size={20} />{t("กำลังโหลดบทสนทนา…")}</div>}
    {loadError && <div className={styles.error} role="alert">{t("โหลดบทสนทนาไม่ได้")} <button onClick={() => void mutate()}>{t("ลองใหม่")}</button></div>}
