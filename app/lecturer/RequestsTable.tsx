@@ -64,7 +64,7 @@ interface RequestDetail extends TARequestRow {
 
 const STATUS_MAP: Record<string, { tone: "success" | "warn" | "danger" | "info" | "neutral"; label: string }> = {
   approved:  { tone: "success", label: msg("อนุมัติแล้ว") },
-  submitted: { tone: "info",    label: msg("รอ TA บันทึกตารางเรียน") },
+  submitted: { tone: "info",    label: msg("รออนุมัติ · รอตารางเรียน TA") },
   pending:   { tone: "warn",    label: msg("รอดำเนินการ") },
   draft:     { tone: "neutral", label: msg("ฉบับร่าง") },
   rejected:  { tone: "danger",  label: msg("ปฏิเสธ@status") },

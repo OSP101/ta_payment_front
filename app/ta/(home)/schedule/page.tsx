@@ -8,6 +8,7 @@ import { api, ApiError, type Term, type Me } from "../../../lib/api";
 import { notify } from "../../../lib/notify";
 import type { IcsImportResult } from "../../../lib/ics";
 import ScheduleImportModal from "../../../components/ScheduleImportModal";
+import ScheduleResubmission from "../../../features/schedule-change/ScheduleResubmission";
 import ScheduleChangeRequests from "../../../features/schedule-change/ScheduleChangeRequests";
 import TermSelect from "../../../components/TermSelect";
 import ScheduleGrid, {
@@ -160,7 +161,7 @@ function TASchedulePage() {
     }
   }, [terms, termId, termParam]);
 
-  interface ScheduleResp { blocks: Block[]; locked: boolean; lock_reason: string; appointment_issued: boolean; can_request_change: boolean; change_lock_reason: string }
+  interface ScheduleResp { blocks: Block[]; locked: boolean; lock_reason: string; appointment_issued: boolean; can_request_change: boolean; change_lock_reason: string; needs_schedule_resubmission: boolean; schedule_resubmission_id?: string }
   const { data: sched } = useSWR<ScheduleResp>(termId ? `/me/schedule?term_id=${termId}` : null, { refreshInterval: 10000 });
   const blocks = sched?.blocks;
   // Read-only once staff have exported this term's payout documents. The
@@ -518,7 +519,8 @@ function TASchedulePage() {
         </div>
       )}
 
-      {sched && <ScheduleChangeRequests key={termId} termId={termId} blocks={sched.blocks} access={sched} />}
+      {sched?.needs_schedule_resubmission && sched.schedule_resubmission_id && <ScheduleResubmission termId={termId} resetId={sched.schedule_resubmission_id} unsaved={dirty || saving} hasClasses={local.length>0}/>}
+      {sched && !sched.needs_schedule_resubmission && <ScheduleChangeRequests key={termId} termId={termId} blocks={sched.blocks} access={sched} />}
 
       {/* No page-level "มีคาบเรียนที่จัดชั้นซ้อนกัน" banner: overlapping is
           allowed and needs no action, so a standing alert about it only pushed

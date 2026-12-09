@@ -155,6 +155,7 @@ interface PendingRequest {
   sections: string[];
   /** This TA has no timetable for the request's term — the only thing it waits on. */
   waiting_on_me: boolean;
+  requires_resubmission?: boolean;
   /** Other TAs on an older shared request who still owe a timetable. */
   waiting_on_others: number;
 }
@@ -723,7 +724,7 @@ function PendingRequestCard({ req, docsTodo }: { req: PendingRequest; docsTodo: 
           <>
             <div className="font-medium text-warning-soft-foreground">{t("รอคุณบันทึกตารางเรียนภาคเรียน {term}", { term })}</div>
             <div className="mt-0.5 text-muted">
-              {t("ระบบจะพิจารณาคำขอให้อัตโนมัติทันทีที่บันทึกตารางเรียน")}
+              {t(req.requires_resubmission ? "กรอกตารางเรียนให้ครบแล้วกดยืนยัน ระบบจะพิจารณาคำขอ TA ใหม่" : "ระบบจะพิจารณาคำขอให้อัตโนมัติทันทีที่บันทึกตารางเรียน")}
             </div>
             <Link
               href={`/ta/schedule?term_id=${req.term_id}`}
