@@ -5945,5 +5945,12 @@
  "ข้อมูลรายงานแบบ JSON": "Report JSON",
  "รุ่นของระบบ": "System version",
  "เปิดอ่านรายละเอียดข้อความ": "Open message details",
- "หน้าที่พบปัญหา": "Page where the issue occurred"
+ "หน้าที่พบปัญหา": "Page where the issue occurred",
+ "มีบันทึกเวลาฉบับร่างแล้ว แม้ยังไม่ส่งเวลา ระบบจะล็อกการแก้ไขคำขอ": "Draft work logs exist. Requests are locked even before the logs are submitted.",
+ "มีบันทึกเวลาแล้ว ระบบจึงล็อกการแก้ไขคำขอ": "Work logs exist, so this request is locked for editing.",
+ "TA เคยส่งเวลาในภาคเรียนนี้แล้ว (รวมรายวิชาอื่น)": "This TA has submitted work logs in this term, possibly for another course.",
+ "มีรายการเบิกจ่ายแบบเหมาจ่ายแล้ว": "A lump-sum payment record exists.",
+ "ส่งออกเอกสารเบิกจ่ายหรือส่งการเงินแล้ว": "Payment documents have been exported or sent to finance.",
+ "มีข้อมูลการปฏิบัติงานหรือเบิกจ่ายที่เกี่ยวข้องแล้ว": "Related work or payment records exist.",
+ "แก้ไขคำขอไม่ได้": "Cannot edit this request"
 }

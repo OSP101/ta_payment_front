@@ -31,6 +31,7 @@ export interface TARequestRow {
   /** Server's own verdict on whether Cancel would currently succeed. */
   can_cancel?: boolean;
   can_staff_edit?: boolean;
+  edit_block_reasons?: string[];
   appointment_issued?: boolean;
   /** The officer who filed it for the lecturer; absent when the lecturer did. */
   submitted_by_name?: string;
@@ -74,6 +75,25 @@ const STATUS_LABEL: Record<string, string> = Object.fromEntries(
   Object.entries(STATUS_MAP).map(([k, v]) => [k, v.label]),
 );
 
+const EDIT_BLOCK_LABELS: Record<string, string> = {
+  draft_worklogs: msg("มีบันทึกเวลาฉบับร่างแล้ว แม้ยังไม่ส่งเวลา ระบบจะล็อกการแก้ไขคำขอ"),
+  worklogs: msg("มีบันทึกเวลาแล้ว ระบบจึงล็อกการแก้ไขคำขอ"),
+  timetable_progress: msg("TA เคยส่งเวลาในภาคเรียนนี้แล้ว (รวมรายวิชาอื่น)"),
+  lump_payment: msg("มีรายการเบิกจ่ายแบบเหมาจ่ายแล้ว"),
+  exported: msg("ส่งออกเอกสารเบิกจ่ายหรือส่งการเงินแล้ว"),
+};
+
+function RequestEditLockNotice({ row }: { row: TARequestRow }) {
+  const { t } = useI18n();
+  if (row.can_staff_edit || !["submitted", "approved"].includes(row.status) || !row.edit_block_reasons?.length) return null;
+  return (
+    <div className="text-xs text-muted space-y-1">
+      <p className="font-medium text-ink-1">{t("แก้ไขคำขอไม่ได้")}</p>
+      {row.edit_block_reasons.map(reason => <p key={reason}>{t(EDIT_BLOCK_LABELS[reason] ?? msg("มีข้อมูลการปฏิบัติงานหรือเบิกจ่ายที่เกี่ยวข้องแล้ว"))}</p>)}
+    </div>
+  );
+}
+
 export function RequestStatusChip({ status }: { status: string }) {
   const { t } = useI18n();
   const m = STATUS_MAP[status] ?? { tone: "neutral" as const, label: status };
@@ -112,7 +132,11 @@ function buildColumns(
     id: "ta_names", width: 200, label: t("ผู้ช่วยสอน"), sortable: true,
     sortValue: r => r.ta_names ?? "",
     render: r => r.ta_names
-      ? <div className="space-y-1"><span className="text-ink-1">{r.ta_names}</span>{r.appointment_issued && !staff && <p className="text-xs text-muted">{t("ออกใบแต่งตั้งแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอ TA")}</p>}</div>
+      ? <div className="space-y-1">
+          <span className="text-ink-1">{r.ta_names}</span>
+          {staff && <RequestEditLockNotice row={r} />}
+          {r.appointment_issued && !staff && <p className="text-xs text-muted">{t("ออกใบแต่งตั้งแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อแก้ไขคำขอ TA")}</p>}
+        </div>
       : <Chip tone="brand">{t("{n} คน", { n: r.ta_count ?? 0 })}</Chip>,
   },
   {
@@ -265,7 +289,7 @@ function WorkloadDetail({ workload }: { workload?: RequestWorkload | null }) {
 }
 
 /** Who was actually sent in this round — opened from the history table. */
-function RequestDetailModal({ id, onClose }: { id: string | null; onClose: () => void }) {
+function RequestDetailModal({ id, onClose, staff }: { id: string | null; onClose: () => void; staff: boolean }) {
   const { t, intl } = useI18n();
   const { data: d, error, mutate: reload } = useSWR<RequestDetail>(id ? `/ta-requests/${id}` : null);
   const grouped = d?.assignments?.length ? groupByTa(d.assignments) : [];
@@ -291,6 +315,7 @@ function RequestDetailModal({ id, onClose }: { id: string | null; onClose: () =>
             <RequestStatusChip status={d.status} />
             <Chip tone={d.is_late ? "warn" : "success"}>{t(d.is_late ? "ส่งช้า" : "ส่งทันเวลา")}</Chip>
           </div>
+          {staff && <RequestEditLockNotice row={d} />}
           <section className="space-y-3 border-b border-hairline pb-4">
             <h3 className="font-semibold text-ink-1 break-words">{d.course_code} {d.course_name}</h3>
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -419,7 +444,7 @@ export function RequestsTable({
         emptyDescription={t(emptyDescription)}
         columns={buildColumns(t, intl, setDetailId, setCancelId, onEdit, staff)}
       />
-      <RequestDetailModal id={detailId} onClose={() => setDetailId(null)} />
+      <RequestDetailModal id={detailId} onClose={() => setDetailId(null)} staff={staff} />
       <ConfirmDialog
         open={!!cancelId}
         onClose={() => { if (!cancelling) setCancelId(null); }}
