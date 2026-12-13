@@ -23,10 +23,13 @@ export default function PdfFrame({
   src,
   title,
   className = "",
+  fitToContainer = false,
 }: {
   src: string;
   title: string;
   className?: string;
+  /** Fit an A4 page within a parent with container-type: size. */
+  fitToContainer?: boolean;
 }) {
   // `view=Fit` fits the whole page, not just its width (`FitH`), which is what
   // makes the A4 box show one complete page. The toolbar and side panel are
@@ -41,7 +44,9 @@ export default function PdfFrame({
     <iframe
       src={viewerSrc}
       title={title}
-      className={`block aspect-[210/297] w-full bg-slate-50 ${className}`}
+      className={`block bg-slate-50 ${fitToContainer
+        ? "h-[min(100cqh,calc(100cqw*297/210))] w-[min(100cqw,calc(100cqh*210/297))]"
+        : "aspect-[210/297] w-full"} ${className}`}
     />
   );
 }

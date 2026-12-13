@@ -35,9 +35,8 @@ import { useI18n, type TFn } from "../../lib/i18n/client";
  *     permanently on the left, so moving between people is one click and never
  *     closes the workspace.
  *
- *  2. Documents were cards you had to click. They are now rendered inline the
- *     moment a person is selected — the meeting was explicit: "พรีวิวออกมาเลย
- *     ไม่ต้องกดเพื่อเปิดดู".
+ *  2. The first document opens immediately. Officers select a document type
+ *     to review one file at a time, without scrolling past other previews.
  *
  * The rail sits on the LEFT, matching the reference image. The meeting minutes
  * say "ทางขวา"; the image is the authority the minutes point at, and a left
@@ -50,7 +49,7 @@ interface DetailResp {
 }
 
 
-/** DOM id for a document panel, used by the sticky jump-to nav. */
+/** DOM id for the currently selected document panel. */
 const docAnchor = (docId: string) => `doc-${docId}`;
 
 type SortMode = "status" | "name";
@@ -217,7 +216,7 @@ export function ReviewWorkspace({
                   onSort={setSort}
                   onSelect={setSelected}
                 />
-                <div className="min-w-0 flex-1 overflow-y-auto bg-surface-secondary">
+                <div className="min-h-0 min-w-0 flex-1 overflow-hidden bg-surface-secondary">
                   {current ? (
                     <PersonPane
                       key={current.user_id}
@@ -362,101 +361,99 @@ function SubmitterRail({
   );
 }
 
-/** Main pane — the selected person's documents, all previewed inline. */
+/** Main pane — show only the selected document, in the staff print order. */
 function PersonPane({ person, onChanged }: { person: Pending; onChanged: () => void }) {
   const { t } = useI18n();
   const key = `/ta-review/${person.user_id}/docs`;
   const { data, isLoading } = useSWR<DetailResp>(key);
 
-  // Sorted to the print order (creditor form, ID, bank book) so the jump nav,
-  // the stacked previews, and the exported/downloaded bundle all agree on the
-  // same sequence — staff hand-collate the printout in this order.
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+
+  // Keep the selector and exported bundle in the same staff print order.
   const docs = (data?.documents ?? []).filter(d => !d.superseded).sort(byPrintOrder);
   // A foreign TA's passport takes the citizen-ID copy's place (ta_required_doc_kinds).
   const REQUIRED_KINDS = requiredDocKinds(person.foreign ? "foreign" : "thai")
     .sort((a, b) => DOC_KIND_PRINT_ORDER.indexOf(a) - DOC_KIND_PRINT_ORDER.indexOf(b));
   const required = docs.filter(d => REQUIRED_KINDS.includes(d.kind));
   const approved = required.filter(d => d.status === "approved").length;
+  // A new person starts at the creditor form. If a selected upload is replaced
+  // or removed during revalidation, fall back to the first current document.
+  const selectedDoc = docs.find(d => d.id === selectedDocId) ?? docs[0];
 
   return (
-    <div className="p-5">
-      <h2 className="text-xl font-semibold flex items-center gap-2">
-        {person.full_name}
-        {person.foreign && (
-          <Tip content={t("ตรวจเลข Passport และชื่อในแบบฟอร์มเจ้าหนี้กับสำเนา Passport")}>
-            <span className="inline-flex"><Chip tone="info">{t("ต่างชาติ")}</Chip></span>
-          </Tip>
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto p-4">
+      <div className="shrink-0">
+        <h2 className="text-xl font-semibold flex items-center gap-2">
+          {person.full_name}
+          {person.foreign && (
+            <Tip content={t("ตรวจเลข Passport และชื่อในแบบฟอร์มเจ้าหนี้กับสำเนา Passport")}>
+              <span className="inline-flex"><Chip tone="info">{t("ต่างชาติ")}</Chip></span>
+            </Tip>
+          )}
+        </h2>
+        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>{person.email}</span>
+          <span>·</span>
+          <span>
+            {t.rich("อนุมัติแล้ว {done}/{total} ไฟล์", { done: data ? approved : <SkelValue className="h-3.5 w-4" />, total: REQUIRED_KINDS.length })}
+          </span>
+        </div>
+
+        <p className="mt-2 text-xs italic text-muted">
+          {t("เอกสารทุกหน้ามีลายน้ำระบุตัวเจ้าหน้าที่และเวลาที่เปิด")}
+        </p>
+
+        {docs.length > 1 && (
+          <nav aria-label={t("เอกสาร")} className="-mx-4 mt-3 flex flex-wrap gap-2 border-b border-[var(--hairline)] bg-surface-secondary px-4 py-2">
+            {docs.map((d, index) => {
+              const active = d.id === selectedDoc?.id;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  aria-pressed={active}
+                  aria-controls={active ? docAnchor(d.id) : undefined}
+                  onClick={() => setSelectedDocId(d.id)}
+                  className={
+                    "inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
+                    (active
+                      ? "border-accent bg-accent-soft font-semibold text-accent-soft-foreground"
+                      : "border-[var(--hairline)] bg-surface hover:bg-surface-secondary")
+                  }
+                >
+                  <span>{index + 1}. {DOC_KIND_LABEL[d.kind] ? t(DOC_KIND_LABEL[d.kind]) : d.kind}</span>
+                  {d.status === "approved" && <Check size={14} className="text-success-soft-foreground" aria-label={t("อนุมัติแล้ว")} />}
+                  {d.status === "rejected" && <X size={14} className="text-danger-soft-foreground" aria-label={t("ตีกลับแล้ว")} />}
+                </button>
+              );
+            })}
+          </nav>
         )}
-      </h2>
-      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-muted">
-        <span>{person.email}</span>
-        <span>·</span>
-        <span>
-          {t.rich("อนุมัติแล้ว {done}/{total} ไฟล์", { done: data ? approved : <SkelValue className="h-3.5 w-4" />, total: REQUIRED_KINDS.length })}
-        </span>
+
       </div>
 
-      <p className="mt-2 text-xs italic text-muted">
-        {t("เอกสารทุกหน้ามีลายน้ำระบุตัวเจ้าหน้าที่และเวลาที่เปิด")}
-      </p>
-
-      {/* Jumping between documents must not depend on the mouse wheel. Each
-          preview is an embedded PDF viewer that swallows wheel events, so with
-          three stacked viewers the pane underneath is effectively unreachable
-          by scrolling over a document. These chips also double as an
-          at-a-glance status of all three files. */}
-      {docs.length > 1 && (
-        <nav className="sticky top-0 z-10 -mx-5 mt-3 flex flex-wrap gap-2 border-b border-[var(--hairline)] bg-surface-secondary/95 px-5 py-2 backdrop-blur">
-          {docs.map(d => (
-            <button
-              key={d.id}
-              type="button"
-              onClick={() => document.getElementById(docAnchor(d.id))?.scrollIntoView({ behavior: "smooth", block: "start" })}
-              className={
-                "rounded-full border px-2.5 py-1 text-xs transition-colors " +
-                (d.status === "approved"
-                  ? "border-success/40 bg-success-soft/40 text-success-soft-foreground"
-                  : d.status === "rejected"
-                  ? "border-danger/40 bg-danger-soft/40 text-danger-soft-foreground"
-                  : "border-[var(--hairline)] bg-surface hover:bg-surface-secondary")
-              }
-            >
-              {DOC_KIND_LABEL[d.kind] ? t(DOC_KIND_LABEL[d.kind]) : d.kind}
-              {d.status === "approved" && " ✓"}
-              {d.status === "rejected" && " ✕"}
-            </button>
-          ))}
-        </nav>
-      )}
-
       {isLoading ? (
-        // Shaped like the DocPanel stack below: a header strip over a tall
-        // preview area, one per required document.
-        <SkelRegion label={t("กำลังโหลดเอกสาร")} className="mt-4 space-y-4">
-          {REQUIRED_KINDS.map(k => (
-            <div key={k} className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface">
-              <div className="flex items-center gap-2 border-b border-[var(--hairline)] px-4 py-2.5">
-                <Skel className="h-4 w-32" />
-                <Skel className="h-3 w-40" />
-              </div>
-              <Skel className="h-[62vh] w-full rounded-none" />
+        <SkelRegion label={t("กำลังโหลดเอกสาร")} className="mt-4 min-h-0 flex-1">
+          <div className="flex h-full flex-col overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface">
+            <div className="flex items-center gap-2 border-b border-[var(--hairline)] px-4 py-2.5">
+              <Skel className="h-4 w-32" />
+              <Skel className="h-3 w-40" />
             </div>
-          ))}
+            <Skel className="min-h-0 w-full flex-1 rounded-none" />
+          </div>
         </SkelRegion>
-      ) : docs.length === 0 ? (
+      ) : !selectedDoc ? (
         <div className="py-16 text-center text-sm text-muted">
           {t("ยังไม่มีเอกสารที่ส่งเข้ามา")}
         </div>
       ) : (
-        <div className="mt-4 space-y-4">
-          {docs.map(d => (
-            <DocPanel
-              key={d.id}
-              userId={person.user_id}
-              doc={d}
-              onChanged={() => { void mutate(key); onChanged(); }}
-            />
-          ))}
+        <div className="mt-3 min-h-0 flex-1">
+          <DocPanel
+            key={selectedDoc.id}
+            userId={person.user_id}
+            doc={selectedDoc}
+            onChanged={() => { void mutate(key); onChanged(); }}
+          />
         </div>
       )}
     </div>
@@ -518,9 +515,9 @@ function DocPanel({
   return (
     <section
       id={docAnchor(doc.id)}
-      className="scroll-mt-14 overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface"
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-[var(--hairline)] px-4 py-2.5">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--hairline)] px-4 py-2.5">
         <FileText size={15} className="text-muted" />
         <span className="text-sm font-medium">
           {DOC_KIND_LABEL[doc.kind] ? t(DOC_KIND_LABEL[doc.kind]) : doc.kind}
@@ -555,7 +552,7 @@ function DocPanel({
       )}
 
       {rejecting && !decided && (
-        <div className="space-y-2 border-b border-[var(--hairline)] bg-danger-soft/20 px-4 py-3">
+        <div className="max-h-[40%] shrink-0 space-y-2 overflow-y-auto border-b border-[var(--hairline)] bg-danger-soft/20 px-4 py-3">
           <FieldGroup label={t("เหตุผลที่ตีกลับ")}>
             <Select value={preset} onChange={e => setPreset(e.target.value)}>
               {REJECT_PRESETS.map(r => <option key={r} value={r}>{t(r)}</option>)}
@@ -587,19 +584,17 @@ function DocPanel({
 
       {/* Rendered immediately — the officer should never have to click to see
           the document they are being asked to judge. */}
-      <div className="flex min-h-[62vh] items-center justify-center bg-slate-50">
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-slate-50 [container-type:size]">
         {deleted ? (
           <div className="flex items-center gap-2 p-8 text-sm text-muted">
             <AlertTriangle size={16} /> {t("ไฟล์ถูกลบตามระยะเวลาเก็บรักษาที่กำหนดแล้ว")}
           </div>
         ) : isImage ? (
-          // Images keep the capped height: object-contain already fits the
-          // whole picture in view, so there is nothing to scroll past, and a
-          // photo of an ID card is not A4-shaped.
+          // Fit images within the same available space as PDF previews.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt={doc.filename} className="max-h-[62vh] max-w-full object-contain" />
+          <img src={url} alt={doc.filename} className="max-h-full max-w-full object-contain" />
         ) : (
-          <PdfFrame src={url} title={doc.filename} />
+          <PdfFrame src={url} title={doc.filename} fitToContainer />
         )}
       </div>
     </section>
