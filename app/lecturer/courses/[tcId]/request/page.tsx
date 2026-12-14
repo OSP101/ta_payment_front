@@ -20,6 +20,7 @@ import {
 } from "@heroui/react";
 import { api, type Me } from "../../../../lib/api";
 import { notify } from "../../../../lib/notify";
+import { CourseTAResponsibility } from "../../../../components/CourseTAResponsibility";
 import SendCredentialsButton from "../../../../components/SendCredentialsButton";
 import TAConflictScheduleModal from "../../../../components/TAConflictScheduleModal";
 import {
@@ -283,7 +284,7 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
   const { tcId } = use(params);
   const { t } = useI18n();
   const { data: course } = useSWR<{
-    id: string; code: string; name_th: string; term_id?: string;
+    id: string; code: string; name_th: string; term_id?: string; can_manage_ta?: boolean;
     lecture_hrs?: number; lab_hrs?: number;
     // ≥1 section without a timetable (registrar "WBA") — backend rejects TA
     // requests for the course until the schedule is filled in.
@@ -299,8 +300,7 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
   const { data: me } = useSWR<Me>("/me");
   const lecturers = course?.lecturers ?? [];
   const onBehalf = !!me && (me.roles.includes("admin") || me.roles.includes("staff"))
-    && !lecturers.some(l => l.id === me.id);
-  const [pickedLecturer, setPickedLecturer] = useState("");
+    && !lecturers.some(l => l.id === me.id && l.is_primary);
   const [editing, setEditing] = useState<EditingRequest | null>(null);
   async function editRequest(id: string) {
     try {
@@ -309,11 +309,8 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
       window.scrollTo({top:0,behavior:"smooth"});
     } catch (e) { notify.error(e); }
   }
-  const forLecturer = onBehalf
-    ? (pickedLecturer && lecturers.some(l => l.id === pickedLecturer)
-        ? pickedLecturer
-        : (lecturers.find(l => l.is_primary) ?? lecturers[0])?.id ?? "")
-    : "";
+  const primaryLecturers = lecturers.filter(l => l.is_primary);
+  const forLecturer = onBehalf && primaryLecturers.length === 1 ? primaryLecturers[0].id : "";
   const { data: allReqs } = useSWR<TARequestRow[]>("/ta-requests");
   const { data: windows } = useSWR<RequestWindow[]>(
     course?.term_id ? `/ta-request/windows?term_id=${course.term_id}` : null,
@@ -323,7 +320,7 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
   );
 
   const courseReqs = (allReqs ?? []).filter(
-    r => r.teaching_course_id === tcId || r.course_code === course?.code,
+    r => r.teaching_course_id ? r.teaching_course_id === tcId : r.course_code === course?.code,
   );
 
   const windowState = useWindowState(windows);
@@ -337,44 +334,41 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
   // เปิดช่วงรับคำขอ (ยังไม่กำหนด หรือยังไม่ถึงวันเปิด) ส่งไม่ได้ เช่นเดียวกับ
   // WBA (ยังไม่มีตารางเรียน)
   const windowBlocked = !windowLoading && (windowState.phase === "none" || windowState.phase === "notyet");
-  const noLecturer = onBehalf && lecturers.length === 0;
-  const canSend = !wbaBlocked && !windowBlocked && !noLecturer;
+  const noLecturer = onBehalf && primaryLecturers.length !== 1;
+  const canManageTA = course?.can_manage_ta === true;
+  const canSend = canManageTA && !wbaBlocked && !windowBlocked && !noLecturer;
 
   return (
     <div>
       <PageHeader
         title={t("คำขอผู้ช่วยสอน")}
         description={course
-          ? `${course.code} ${course.name_th} · ` + t("กรอกแบบฟอร์มด้านล่างเพื่อขอ TA")
+          ? `${course.code} ${course.name_th} · ` + (canManageTA ? t("กรอกแบบฟอร์มด้านล่างเพื่อขอ TA") : t("คำขอ TA ของรายวิชาที่ผู้สอนทุกคนดูร่วมกัน"))
           : t("กรอกแบบฟอร์มด้านล่างเพื่อขอ TA")}
       />
 
-      <WindowStatusBanner state={windowState} loading={windowLoading} />
+      {lecturers.length > 1 && (
+        <div className="mb-4">
+          <Alert status="accent" icon={<Info size={16} />} title={t("คำขอ TA ใช้ร่วมกันทั้งรายวิชา")}
+            description={t("ผู้สอนทุกคนเห็นคำขอเดียวกัน ไม่ต้องยื่นซ้ำสำหรับ TA คนเดิม ตรวจสอบคำขอที่มีอยู่ด้านล่างก่อนส่งคำขอเพิ่ม")} />
+        </div>
+      )}
+
+      <CourseTAResponsibility course={course} />
+
+      {canManageTA && <WindowStatusBanner state={windowState} loading={windowLoading} />}
 
       {onBehalf && !editing && (
         <div className="mb-4">
           <Alert
             status={noLecturer ? "danger" : "accent"}
             icon={<UserCog size={16} />}
-            title={noLecturer ? t("วิชานี้ยังไม่มีอาจารย์ผู้สอน จึงส่งคำขอแทนไม่ได้") : t("คุณกำลังส่งคำขอแทนอาจารย์")}
+            title={noLecturer ? t("ต้องกำหนดอาจารย์หลักก่อนส่งคำขอ TA") : t("คุณกำลังส่งคำขอแทนอาจารย์")}
             description={noLecturer
-              ? t("กำหนดอาจารย์ผู้สอนของวิชาที่หน้าวิชาที่เปิดสอนก่อน แล้วจึงกลับมาส่งคำขอ")
-              : t("คำขอจะเป็นของอาจารย์ที่เลือก ระบบบันทึกว่าคุณเป็นผู้ส่งแทน และแจ้งอาจารย์ให้ทราบ")}
+              ? t("กำหนดผู้รับผิดชอบหลักที่หน้าวิชาที่เปิดสอนก่อน แล้วจึงกลับมาส่งคำขอ")
+              : t("ระบบส่งคำขอในนามอาจารย์หลัก บันทึกว่าคุณเป็นผู้ส่งแทน และแจ้งอาจารย์หลักให้ทราบ")}
           />
-          {!noLecturer && (
-            <div className="mt-3 max-w-md">
-              <SelectField
-                label={t("ส่งในนามอาจารย์")}
-                value={forLecturer}
-                onChange={setPickedLecturer}
-                options={lecturers.map(l => ({
-                  id: l.id,
-                  label: `${l.first_name} ${l.last_name}` + (l.is_primary ? " (" + t("ผู้รับผิดชอบหลัก") + ")" : ""),
-                  textValue: `${l.first_name} ${l.last_name}`,
-                }))}
-              />
-            </div>
-          )}
+
         </div>
       )}
 
@@ -396,9 +390,15 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
         </div>
       )}
 
+      <div data-tour="req-history" className="mb-6">
+        {/* undefined (not []) while loading, so the table shows skeleton rows
+            instead of flashing "ยังไม่มีคำขอ". */}
+        <RequestsTable rows={allReqs ? courseReqs : undefined} loading={!allReqs} onEdit={canManageTA ? editRequest : undefined} />
+      </div>
+
       {/* Inline request form (no modal, always visible — the professor asked for
           the form to be right there, not behind a button). */}
-      {!wbaBlocked && !windowBlocked && (
+      {canManageTA && !wbaBlocked && !windowBlocked && (
         <RequestFormSection
           key={editing?.id ?? "new"}
           editing={editing}
@@ -419,11 +419,7 @@ export default function RequestPage({ params }: { params: Promise<{ tcId: string
         />
       )}
 
-      <div data-tour="req-history">
-        {/* undefined (not []) while loading, so the table shows skeleton rows
-            instead of flashing "ยังไม่มีคำขอ". */}
-        <RequestsTable rows={allReqs ? courseReqs : undefined} loading={!allReqs} onEdit={editRequest} />
-      </div>
+
     </div>
   );
 }

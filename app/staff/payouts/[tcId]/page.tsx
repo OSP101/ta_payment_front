@@ -6,6 +6,7 @@ import { ArrowLeft, ClipboardEdit, Download, History } from "lucide-react";
 import { api } from "../../../lib/api";
 import { notify } from "../../../lib/notify";
 import { PageHeader, Panel, Button, Modal, Chip, Tip } from "../../../components/ui";
+import { CourseApprovalHistory } from "../../../components/CourseApprovalHistory";
 import { StaffWorklogEditor } from "../../../components/StaffWorklogEditor";
 import { ExportPreviewBody } from "../../../components/ExportPreviewBody";
 import { SkelRows, SkelValue } from "../../../components/Skeletons";
@@ -63,6 +64,7 @@ export default function CoursePayoutWorkspace({ params }: { params: Promise<{ tc
   // and the sidebar badge, which are both derived from the same rows.
   const revalidateAll = () => {
     mutate(`/staff/courses/${tcId}/worklogs`);
+    mutate(`/teaching-courses/${tcId}/approval-history`);
     // Matcher, not one exact key: the export panel reads the preview with a
     // month-scope query (?months=...) and its coverage strip from a sibling
     // key, and both change when a month is approved, edited or exported.
@@ -99,6 +101,8 @@ export default function CoursePayoutWorkspace({ params }: { params: Promise<{ tc
       >
         <ReviewGrid tcId={tcId} onChanged={revalidateAll} />
       </Panel>
+
+      <div className="mb-3"><CourseApprovalHistory tcId={tcId} /></div>
 
       <Panel data-tour="payout-export" className="mb-3">
         <ExportPreviewBody tcId={tcId} exportedAt={tc?.exported_at} onExported={revalidateAll} />

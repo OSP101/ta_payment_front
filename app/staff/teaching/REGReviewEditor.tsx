@@ -18,6 +18,7 @@ export interface REGSection {
 export interface REGCourse {
   source_format?: string; source_headers?: string[];
   source_cells: string[]; code: string; name: string; unit: string; level: string; source_row: number; officer_raw: string;
+  primary_lecturer_id?: string;
   lecturer_ids: string[]; unassigned_reason: string; skip: boolean; skip_reason: string;
   unmatched_officer_names?: string[];
   lecturer_match_verified?: boolean;
@@ -129,13 +130,15 @@ export default function REGReviewEditor({ review, onChange, disabled, validation
       if (!id) return;
       edit(course.code, c => ({ ...c, lecturer_ids: [...c.lecturer_ids, id] }));
       setAddingLecturer(false);
-    } else edit(course.code, c => ({ ...c, lecturer_ids: id ? c.lecturer_ids.map((old, i) => i === index ? id : old) : c.lecturer_ids.filter((_, i) => i !== index) }));
+    } else edit(course.code, c => ({ ...c,
+      primary_lecturer_id: c.primary_lecturer_id === c.lecturer_ids[index] ? undefined : c.primary_lecturer_id,
+      lecturer_ids: id ? c.lecturer_ids.map((old, i) => i === index ? id : old) : c.lecturer_ids.filter((_, i) => i !== index) }));
   }
   function removeLecturer(index: number) {
     if (!course) return;
     setLecturerSearch(s => ({ ...s, index: -1 }));
     if (index === course.lecturer_ids.length) setAddingLecturer(false);
-    else edit(course.code, c => ({ ...c, lecturer_ids: c.lecturer_ids.filter((_, i) => i !== index) }));
+    else edit(course.code, c => ({ ...c, primary_lecturer_id: c.primary_lecturer_id === c.lecturer_ids[index] ? undefined : c.primary_lecturer_id, lecturer_ids: c.lecturer_ids.filter((_, i) => i !== index) }));
   }
   function acknowledge(id: string, checked: boolean) {
     onChange({ ...review, acknowledged: checked ? [...new Set([...review.acknowledged, id])] : review.acknowledged.filter(x => x !== id),
@@ -225,7 +228,7 @@ export default function REGReviewEditor({ review, onChange, disabled, validation
               </div>
               {course.lecturer_ids.length === 0 && <p>{t("หากยังเลือกไม่ได้ ให้ระบุเหตุผลที่ยังไม่ผูกอาจารย์ไว้ด้านล่าง และติดตามให้ครบภายหลัง")}</p>}
             </div>}
-            <p className="text-sm text-muted">{course.lecturer_match_verified && review.validation_hash ? t("จับคู่ชื่อกับบัญชีที่เปิดใช้งานได้ครบและไม่กำกวมแล้ว ผู้รับผิดชอบหลักคือคนแรก") : t("ลำดับแรกเป็นผู้รับผิดชอบหลัก ตรวจชื่อที่จับคู่ก่อนยืนยัน")}</p>
+            <p className="text-sm text-muted">{course.lecturer_match_verified && review.validation_hash ? t("จับคู่ชื่อกับบัญชีที่เปิดใช้งานได้ครบแล้ว กรุณาตรวจผู้รับผิดชอบอนุมัติ TA ด้านล่าง") : t("ตรวจชื่อผู้สอนและเลือกผู้รับผิดชอบอนุมัติ TA ก่อนยืนยัน")}</p>
             {[...course.lecturer_ids, ...(addingLecturer ? [""] : [])].map((id, i) => <div className="flex min-w-0 flex-wrap items-start gap-2 sm:flex-nowrap" key={`${course.code}:${i}`}>
               <REGSearchSelect label={`${t("อาจารย์ลำดับ")} ${i + 1}`} hideLabel
                 openRequest={lecturerSearch.index === i ? lecturerSearch.request : 0}
@@ -234,9 +237,18 @@ export default function REGReviewEditor({ review, onChange, disabled, validation
                 value={id} disabled={disabled}
                 options={review.lecturers.filter(l => l.id === id || !course.lecturer_ids.includes(l.id)).map(l => ({ id: l.id, label: l.name, description: l.email }))}
                 onChange={next => changeLecturer(i, next)} />
-              {i > 0 && id && <Button size="sm" variant="secondary" onClick={() => edit(course.code, c => ({ ...c, lecturer_ids: [id, ...c.lecturer_ids.filter((_, n) => n !== i)] }))}>{t("ตั้งเป็นหลัก")}</Button>}
               <Button size="sm" variant="secondary" onClick={() => removeLecturer(i)}>{t("นำออก")}</Button>
             </div>)}
+            {course.merge_into && <p className="text-sm text-muted">{t("วิชาที่เรียนรวมใช้ผู้รับผิดชอบอนุมัติ TA ของวิชาหลัก")}</p>}
+            {course.lecturer_ids.length > 0 && !course.merge_into && <div><Field label={t("ผู้รับผิดชอบอนุมัติ TA")} attention={attention("", /ผู้รับผิดชอบหลัก/)}>
+              <select className={control} value={course.lecturer_ids.includes(course.primary_lecturer_id ?? "") ? course.primary_lecturer_id : course.lecturer_ids.length === 1 ? course.lecturer_ids[0] : ""}
+                onChange={e => edit(course.code, c => ({ ...c, primary_lecturer_id: e.target.value || undefined }))}>
+                <option value="">{t("เลือกอาจารย์หลัก 1 คน")}</option>
+                {course.lecturer_ids.map(id => <option key={id} value={id}>{lecturerByID.get(id)?.name ?? id}</option>)}
+              </select>
+            </Field>
+              <p className="text-xs text-muted">{t("เฉพาะอาจารย์หลักจัดการคำขอ TA และอนุมัติเวลา ผู้สอนร่วมดูข้อมูลและประวัติได้")}</p>
+            </div>}
             <Button size="sm" variant="secondary" disabled={addingLecturer} onClick={() => setAddingLecturer(true)}>{t("เพิ่มอาจารย์")}</Button>
             {course.lecturer_ids.length === 0 && <Field label={t("เหตุผลที่ยังไม่ผูกอาจารย์ (ต้องเติมภายหลัง)")}><input className={control} value={course.unassigned_reason} onChange={e => edit(course.code, c => ({ ...c, unassigned_reason: e.target.value }))} /></Field>}
           </section>

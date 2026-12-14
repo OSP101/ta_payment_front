@@ -11,7 +11,7 @@ import useSWR, { mutate } from "swr";
 import { Star, Pencil, X, Check } from "lucide-react";
 import { api } from "../../../lib/api";
 import { notify } from "../../../lib/notify";
-import { Panel, Button, Chip, EmptyState, Tip } from "../../../components/ui";
+import { Panel, Button, Chip, EmptyState, Tip, FieldGroup, TextArea } from "../../../components/ui";
 import { Skel, SkelRegion } from "../../../components/Skeletons";
 import {
   LecturerAutocomplete, lecturerName, type LecturerUser,
@@ -34,6 +34,7 @@ export default function LecturerPanel({
   loading?: boolean;
 }) {
   const { t } = useI18n();
+  const [reason, setReason] = useState("");
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   // ids in selection order; the FIRST id is always the primary lecturer —
@@ -52,6 +53,7 @@ export default function LecturerPanel({
     // Seed from the current roster, primary first (matches how it's rendered).
     const sorted = [...current].sort((a, b) => (b.is_primary ? 1 : 0) - (a.is_primary ? 1 : 0));
     setIds(sorted.map(l => l.id));
+    setReason("");
     setEditing(true);
   }
 
@@ -83,6 +85,7 @@ export default function LecturerPanel({
       await api.put(`/teaching-courses/${tcId}/lecturers`, {
         lecturer_ids: ids,
         primary_id: ids[0],
+        reason: reason.trim(),
       });
       await mutate(`/teaching-courses/${tcId}`);
       notify.success(t("บันทึกอาจารย์ผู้สอนแล้ว"));
@@ -94,6 +97,7 @@ export default function LecturerPanel({
     }
   }
 
+  const primaryChanged = ids[0] !== current.find(l => l.is_primary)?.id;
   const available = allLecturers.filter(u => !ids.includes(u.id));
 
   return (
@@ -102,7 +106,7 @@ export default function LecturerPanel({
       description={
         editing
           ? t("อาจารย์คนแรก (ดาว) คืออาจารย์ผู้รับผิดชอบหลัก เปลี่ยนได้ด้วยปุ่มดาวที่ชื่อ")
-          : t("แก้ไขได้เมื่อเปลี่ยนผู้สอน เพิ่มอาจารย์สอนร่วม หรือแก้ชื่อที่นำเข้าผิด")
+          : t("อาจารย์หลักเป็นผู้รับผิดชอบคำขอ TA และอนุมัติเวลา ผู้สอนร่วมดูข้อมูลและประวัติได้")
       }
       actions={
         !editing && !loading && (
@@ -179,8 +183,12 @@ export default function LecturerPanel({
               {t("ยังไม่ได้เลือกอาจารย์ ต้องเลือกอย่างน้อย 1 คน")}
             </div>
           )}
+          {primaryChanged && <FieldGroup label={t("เหตุผลที่เปลี่ยนอาจารย์หลัก")}>
+            <TextArea aria-label={t("เหตุผลที่เปลี่ยนอาจารย์หลัก")} value={reason} onChange={e => setReason(e.target.value)} rows={2} minLength={10} />
+            <p className="text-xs text-muted">{t("ระบุอย่างน้อย 10 ตัวอักษร ระบบเก็บผู้ดำเนินการและเหตุผลไว้ในประวัติ")}</p>
+          </FieldGroup>}
           <div className="flex gap-2 mt-3">
-            <Button variant="primary" size="sm" onClick={save} isPending={saving} disabled={saving}>
+            <Button variant="primary" size="sm" onClick={save} isPending={saving} disabled={saving || (primaryChanged && [...reason.trim()].length < 10)}>
               <Check size={14} />{t("บันทึก")}
             </Button>
             <Button variant="tertiary" size="sm" onClick={() => setEditing(false)} disabled={saving}>

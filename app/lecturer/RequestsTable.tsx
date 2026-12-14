@@ -11,6 +11,7 @@ import { notify } from "../lib/notify";
 import { msg, useI18n, type TFn } from "../lib/i18n/client";
 
 export interface TARequestRow {
+  lecturer_name?: string;
   id: string;
   course_code: string;
   course_name: string;
@@ -121,6 +122,7 @@ function buildColumns(
     render: r => (
       <span className="inline-flex flex-col">
         <span>{thDate(r.submitted_at, intl)}</span>
+        {r.lecturer_name && <span className="text-xs text-muted">{t("ผู้ยื่น: {name}", { name: r.lecturer_name })}</span>}
         {r.submitted_by_name && (
           <span className="text-xs text-muted">{t("ส่งแทนโดย {name}", { name: r.submitted_by_name })}</span>
         )}

@@ -29,7 +29,7 @@ export function createPlaygroundAPI() {
       return json({ items: ids ? matches : matches.slice(offset, offset + limit), has_more: !ids && offset + limit < matches.length });
     }
     if (path === '/ta-requests/preview-conflicts') return json({ conflicts: sections.map(s => ({ section_id: s.id, messages: [], blocked_kinds: [], cross_conflict: false })) });
-    if (path === `/teaching-courses/${courseId}`) return json({ id: courseId, code: 'CP-DEMO', name_th: 'รายวิชาสำหรับทดลองคำขอ TA', term_id: 'term-playground', lecture_hrs: 2, lab_hrs: 2, has_missing_schedule: false, sections, lecturers: [{ ...lecturer, is_primary: true }] });
+    if (path === `/teaching-courses/${courseId}`) return json({ id: courseId, can_manage_ta: true, code: 'CP-DEMO', name_th: 'รายวิชาสำหรับทดลองคำขอ TA', term_id: 'term-playground', lecture_hrs: 2, lab_hrs: 2, has_missing_schedule: false, sections, lecturers: [{ ...lecturer, is_primary: true }] });
     if (path.endsWith('/ta-plan')) return json(plan);
     if (path.endsWith('/budget')) return json({ per_course_max: 40000, used_baht: 0, remaining_baht: 40000, over_budget: false, term_pay_special: 0, rates: plan.rates });
     if (path.endsWith('/budget-settlement')) return json({ forecast: { special: { committed: 0 } } });

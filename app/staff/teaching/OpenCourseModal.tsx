@@ -43,6 +43,7 @@ interface Draft {
   // Teaching lecturer(s). Only collected when a non-lecturer (staff) opens the
   // course — a lecturer opening their own course is auto-assigned server-side.
   lecturer_ids: string[];
+  primary_lecturer_id: string;
   regular_sections: number;
   special_sections: number;
   // Keyed by sec_no. Section schedules are required at course-open time —
@@ -62,6 +63,7 @@ const EMPTY: Draft = {
   lab_hrs: 0,
   self_hrs: 6,
   lecturer_ids: [],
+  primary_lecturer_id: "",
   regular_sections: 1,
   special_sections: 0,
   schedules: {},
@@ -291,7 +293,8 @@ export default function OpenCourseModal({
   const step1Done = codeValid && !codeDuplicate && !mergeUndecided;
   // A merge keeps the target's lecturers — the lecturer step is skipped.
   const askLecturers = pickLecturers && !mergeTarget;
-  const lecturersDone = !askLecturers || draft.lecturer_ids.length > 0;
+  const selectedPrimary = draft.lecturer_ids.includes(draft.primary_lecturer_id) ? draft.primary_lecturer_id : draft.lecturer_ids.length === 1 ? draft.lecturer_ids[0] : "";
+  const lecturersDone = !askLecturers || !!selectedPrimary;
   const sectionsReady = step1Done && lecturersDone;
   const sectionsDone = sectionsReady && totalSections > 0;
   const step3Done = sectionsDone && scheduleComplete && studentsComplete && !scheduleBlocked;
@@ -338,7 +341,7 @@ export default function OpenCourseModal({
         lecture_hrs: draft.lecture_hrs,
         lab_hrs: draft.lab_hrs,
         self_hrs: draft.self_hrs,
-        ...(pickLecturers ? { lecturer_ids: draft.lecturer_ids } : {}),
+        ...(pickLecturers ? { lecturer_ids: draft.lecturer_ids, primary_lecturer_id: selectedPrimary } : {}),
         sections: buildSections(
           draft.regular_sections, draft.special_sections, draft.schedules, draft.students,
           draft.curriculum,
@@ -507,6 +510,13 @@ export default function OpenCourseModal({
               selected={draft.lecturer_ids}
               onChange={ids => setDraft(d => ({ ...d, lecturer_ids: ids }))}
             />
+            {draft.lecturer_ids.length > 0 && <FieldGroup label={t("ผู้รับผิดชอบอนุมัติ TA")}>
+              <select aria-label={t("ผู้รับผิดชอบอนุมัติ TA")} className="w-full rounded-lg border border-(--hairline) bg-surface px-3 py-2 text-sm" value={selectedPrimary} onChange={e => setDraft(d => ({ ...d, primary_lecturer_id: e.target.value }))}>
+                <option value="">{t("เลือกอาจารย์หลัก 1 คน")}</option>
+                {draft.lecturer_ids.map(id => <option key={id} value={id}>{(lecturers.find(l => l.id === id) ? lecturerName(lecturers.find(l => l.id === id)!) : id)}</option>)}
+              </select>
+              <p className="text-xs text-muted">{t("เฉพาะอาจารย์หลักจัดการคำขอ TA และอนุมัติเวลา ผู้สอนร่วมดูข้อมูลและประวัติได้")}</p>
+            </FieldGroup>}
           </StepCard>
         )}
 

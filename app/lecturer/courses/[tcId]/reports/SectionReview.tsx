@@ -227,12 +227,13 @@ function flagsFor(s: Sitting, all: Sitting[], ctx: FlagContext): string[] {
 /* ------------------------------------------------------------------ */
 
 export function SectionReview({
-  taId, taName, sections, tcId, onDecide, onChanged, onRejectingChange,
+  taId, taName, sections, tcId, readOnly = false, onDecide, onChanged, onRejectingChange,
 }: {
   taId: string;
   taName: string;
   sections: ReviewSection[];
   tcId: string;
+  readOnly?: boolean;
   /** Approve or send back one block's month. Resolves when the queue is refreshed. */
   onDecide: (ym: string, assignmentIds: string[], kind: "approve" | "reject", reason?: string) => Promise<void>;
   /** After a correction: refresh the queue, totals and budget panels. */
@@ -290,6 +291,7 @@ export function SectionReview({
         <BlockView
           key={block.key}
           block={block}
+          readOnly={readOnly}
           taId={taId}
           logs={logs.filter(r => block.sections.some(s => s.id === r.assignment_id))}
           changes={changes.filter(c => block.sections.some(s => s.id === c.assignment_id))}
@@ -324,9 +326,10 @@ export function SectionReview({
 /* ------------------------------------------------------------------ */
 
 function BlockView({
-  block, taId, logs, changes, course, impacts, onDecide, onEdit, onCut, rejectingKey, setRejectingKey,
+  block, taId, logs, changes, course, impacts, readOnly, onDecide, onEdit, onCut, rejectingKey, setRejectingKey,
 }: {
   block: SectionBlock;
+  readOnly: boolean;
   taId: string;
   logs: WorkLog[];
   changes: WorkLogChange[];
@@ -462,7 +465,7 @@ function BlockView({
                 )}
               </button>
 
-              {actionable ? (
+              {actionable && !readOnly ? (
                 <div className={"ms-auto flex shrink-0 items-center gap-2 transition-opacity " +
                   (rejectingThis ? "pointer-events-none opacity-40" : "")}>
                   <Button variant="danger-soft" size="sm" disabled={!!busy || rejectingThis}
@@ -502,6 +505,7 @@ function BlockView({
             {open && (
               <SittingTable
                 items={mo.items}
+                readOnly={readOnly}
                 cuts={mo.cuts}
                 editOf={editOf}
                 flagCtx={flagCtx}
@@ -521,9 +525,10 @@ function BlockView({
 /* ------------------------------------------------------------------ */
 
 function SittingTable({
-  items, cuts, editOf, flagCtx, onEdit, onCut,
+  items, cuts, editOf, flagCtx, readOnly, onEdit, onCut,
 }: {
   items: Sitting[];
+  readOnly: boolean;
   cuts: WorkLogChange[];
   editOf: Map<string, WorkLogChange>;
   flagCtx: FlagContext;
@@ -584,7 +589,7 @@ function SittingTable({
             const s = line.s;
             const flags = s.status === "submitted" ? flagsFor(s, items, flagCtx) : [];
             const edit = s.logIds.map(id => editOf.get(id)).find(Boolean);
-            const canTouch = s.status === "submitted";
+            const canTouch = !readOnly && s.status === "submitted";
             return (
               <tr key={s.id} className={s.status === "submitted" ? "" : "text-muted"}>
                 <td className="whitespace-nowrap px-4 py-2">{dateTH(s.work_date, i18n)}</td>

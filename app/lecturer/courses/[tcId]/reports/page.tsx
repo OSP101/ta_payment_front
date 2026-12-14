@@ -2,7 +2,7 @@
 import useSWR, { mutate } from "swr";
 import { Fragment, use, useMemo, useState } from "react";
 import {
-  Check, X, CircleAlert, ChevronDown, History, Link2, Users, CalendarCheck,
+  Check, X, CircleAlert, ChevronDown, Link2, Users, CalendarCheck,
   AlertTriangle, ArrowUp, ArrowDown, Settings2,
 } from "lucide-react";
 import { HoursSplit, hoursSplitText } from "../../../../lib/trackSplit";
@@ -14,6 +14,8 @@ import {
 } from "../../../../components/ui";
 import { WorkloadEditModal } from "../../../../components/WorkloadEditModal";
 import { Skel, SkelRows, SkelValue } from "../../../../components/Skeletons";
+import { ApprovalHistoryPanel, type ApprovalHistoryEntry } from "../../../../components/CourseApprovalHistory";
+import { CourseTAResponsibility, type TACourseResponsibility } from "../../../../components/CourseTAResponsibility";
 import { SectionReview } from "./SectionReview";
 import { msg, useI18n, type I18n } from "../../../../lib/i18n/client";
 
@@ -59,33 +61,7 @@ interface PendingRow {
   /** Same, past the period's close: forfeited ("ไม่ประสงค์ลงเวลา"), never coming. */
   forfeited_months?: string[];
 }
-interface Course { id: string; code: string; name_th: string; }
-
-// ApprovalHistoryEntry matches /teaching-courses/:id/approval-history — one
-// approve/reject action on a TA's worklog batch within this course. Not
-// necessarily the current viewer's own action: staff/admin can act on a
-// course they don't teach, so actor_name/actor_role say who did it.
-interface ApprovalHistoryEntry {
-  id: number;
-  at: string;                     // ISO timestamp
-  action: "worklog.approve" | "worklog.reject";
-  assignment_id: string;
-  ta_name: string;
-  sec_no: string;
-  track: string;
-  note?: string;                  // reject reason; empty for approvals
-  actor_name: string;
-  actor_role: string;             // "lecturer" | "staff" | "admin" | ""
-  // Snapshot of the work_log rows this action moved, frozen at the moment it
-  // happened — what "ดูรายละเอียด" expands into. Shaped like WorkLog (minus
-  // id/status) so it can feed straight into MonthTable, the SAME detail view
-  // the pending queue uses (decided 11/09/2026, not a second custom design).
-  // Empty for entries written before this snapshot was captured.
-  rows: {
-    work_date: string; start_time: string; end_time: string; hours: number;
-    activity: string; parent_kind?: "lecture" | "lab" | null; note?: string;
-  }[];
-}
+interface Course extends TACourseResponsibility { id: string; code: string; name_th: string; }
 
 // WorkLog matches the /assignments/:id/worklog response shape. Kept local so
 // this page doesn't reach into the TA-facing worklog page's private types.
@@ -116,7 +92,6 @@ const PARENT_KIND_LABEL: Record<string, string> = {
   lab: msg("คู่กับปฏิบัติการ"),
 };
 const TRACK_LABEL: Record<string, string> = { regular: msg("ภาคปกติ"), special: msg("ภาคพิเศษ") };
-const ACTOR_ROLE_TH: Record<string, string> = { staff: msg("เจ้าหน้าที่"), admin: msg("ผู้ดูแลระบบ") };
 
 const DOW_ABBR_TH = [msg("อา"), msg("จ"), msg("อ"), msg("พ"), msg("พฤ"), msg("ศ"), msg("ส")];
 function formatWorkDate(iso: string, i: I18n): string {
@@ -299,20 +274,23 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
 
   const { data: course } = useSWR<Course>(`/teaching-courses/${tcId}`);
   const { data: all, error, isLoading } = useSWR<PendingRow[]>(PENDING_KEY);
+  const canManageTA = course?.can_manage_ta === true;
   const historyKey = `/teaching-courses/${tcId}/approval-history`;
   // MonthlyPayPanel and BudgetNotice both read this; an approval changes what
   // the course has spent, so both must refresh with the queue.
   const settlementKey = `/teaching-courses/${tcId}/budget-settlement`;
-  const { data: history, isLoading: historyLoading } = useSWR<ApprovalHistoryEntry[]>(historyKey);
+  const { data: history, error: historyError, isLoading: historyLoading, mutate: refreshHistory } = useSWR<ApprovalHistoryEntry[]>(historyKey);
   // This page is shared by lecturer/admin/staff (app/lecturer/layout.tsx's
   // requireRole), but the workload-correction feature is staff/admin only on
   // the backend (see router.go's adminOrStaff) — hide the button for a
   // lecturer viewer rather than let them hit a 403 on click.
-  const { data: me } = useSWR<{ roles: string[] }>("/me");
+  const { data: me } = useSWR<{ id: string; roles: string[] }>("/me");
+  const [overrideApproval, setOverrideApproval] = useState<null | { ids: string[]; ym: string }>(null);
+  const [overrideReason, setOverrideReason] = useState("");
   const canEditWorkload = !!me?.roles?.some(r => r === "admin" || r === "staff");
 
   const rows = useMemo(
-    () => (all ?? []).filter(a => a.teaching_course_id === tcId || a.course_code === course?.code),
+    () => (all ?? []).filter(a => a.teaching_course_id ? a.teaching_course_id === tcId : a.course_code === course?.code),
     [all, tcId, course?.code],
   );
   const groups = useMemo(() => groupByTA(rows), [rows]);
@@ -326,6 +304,10 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
     g: TAGroup, ym: string, assignmentIds: string[],
     kind: "approve" | "reject", reason?: string,
   ) {
+    const isPrimary = course?.lecturers?.filter(l => l.is_primary).length === 1 && course.lecturers.some(l => l.is_primary && l.id === me?.id);
+    if (kind === "approve" && canEditWorkload && !isPrimary && !reason) {
+      setOverrideReason(""); setOverrideApproval({ ids: assignmentIds, ym }); return;
+    }
     setPendingKey(`${g.taId}|${ym}`);
     try {
       // Approval of a section block (a co-taught set is several assignments)
@@ -334,7 +316,7 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
       // no batch endpoint; sequential so a refusal does not race the first's
       // cache invalidation.
       if (kind === "approve") {
-        await api.post("/worklog/approve-batch", { assignment_ids: assignmentIds, year_month: ym });
+        await api.post("/worklog/approve-batch", { assignment_ids: assignmentIds, year_month: ym, reason });
       } else {
         for (const id of assignmentIds) {
           await api.post(`/assignments/${id}/worklog/reject`, { reason, year_month: ym });
@@ -387,10 +369,14 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
    * had partly happened. It also lets the server weigh the whole batch against
    * the course budget at once, which per-section calls cannot.
    */
-  async function approveAll(g: TAGroup) {
+  async function approveAll(g: TAGroup, reason?: string) {
+    const isPrimary = course?.lecturers?.filter(l => l.is_primary).length === 1 && course.lecturers.some(l => l.is_primary && l.id === me?.id);
+    if (canEditWorkload && !isPrimary && !reason) {
+      setOverrideReason(""); setOverrideApproval({ ids: g.rows.map(r => r.id), ym: "" }); return;
+    }
     setPendingKey(`${g.taId}|ALL`);
     try {
-      await api.post("/worklog/approve-batch", { assignment_ids: g.rows.map(r => r.id) });
+      await api.post("/worklog/approve-batch", { assignment_ids: g.rows.map(r => r.id), reason });
       notify.success(t("อนุมัติบันทึกเวลาที่รออยู่ทั้งหมดของ {name} แล้ว", { name: g.name }));
       await Promise.all([
         mutate(PENDING_KEY),
@@ -419,6 +405,7 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
           paid, month by month. The shortfall panels below only appear when the
           budget is short, but "เด็กจะได้เดือนละเท่าไหร่" is a question the
           lecturer has either way. */}
+      <CourseTAResponsibility course={course} />
       <MonthlyPayPanel tcId={tcId} />
 
       {error && all === undefined ? (
@@ -470,6 +457,7 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
                 group={g}
                 tcId={tcId}
                 canEditWorkload={canEditWorkload}
+                canManageTA={canManageTA}
                 // One person waiting is not a list to scan — folding the only
                 // card would just cost a click before any work can start.
                 defaultOpen={groups.length === 1}
@@ -483,9 +471,24 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
         </>
       )}
 
+      <ConfirmDialog open={!!overrideApproval} onClose={() => setOverrideApproval(null)}
+        title={t("เจ้าหน้าที่อนุมัติแทนอาจารย์หลัก")} confirmLabel={t("อนุมัติพร้อมบันทึกเหตุผล")}
+        confirmDisabled={[...overrideReason.trim()].length < 10}
+        onConfirm={() => {
+          if (!overrideApproval || [...overrideReason.trim()].length < 10) return;
+          const queued = overrideApproval;
+          const group = groups.find(g => g.rows.some(r => queued.ids.includes(r.id)));
+          setOverrideApproval(null);
+          if (group) { if (queued.ym) void decideMonth(group, queued.ym, queued.ids, "approve", overrideReason.trim()); else void approveAll(group, overrideReason.trim()); }
+        }}
+        message={<FieldGroup label={t("เหตุผลที่อนุมัติแทน")}><TextArea aria-label={t("เหตุผลที่อนุมัติแทน")} value={overrideReason} onChange={e => setOverrideReason(e.target.value)} rows={3} /><p className="text-xs text-muted">{t("ระบุอย่างน้อย 10 ตัวอักษร ระบบเก็บผู้ดำเนินการและเหตุผลไว้ในประวัติ")}</p></FieldGroup>} />
+
       <div className="mt-6">
         <ApprovalHistoryPanel
           history={history}
+          error={historyError}
+          onRetry={() => { void refreshHistory(); }}
+          renderRows={entry => <HistoryRowDetail entry={entry} />}
           loading={historyLoading && history === undefined}
         />
       </div>
@@ -546,11 +549,12 @@ function SectionChips({ group }: { group: TAGroup }) {
 }
 
 function TACard({
-  group, tcId, canEditWorkload, defaultOpen, pendingKey, onDecide, onApproveAll, onChanged,
+  group, tcId, canEditWorkload, canManageTA, defaultOpen, pendingKey, onDecide, onApproveAll, onChanged,
 }: {
   group: TAGroup;
   tcId: string;
   canEditWorkload: boolean;
+  canManageTA: boolean;
   defaultOpen: boolean;
   pendingKey: string | null;
   onDecide: (ym: string, assignmentIds: string[], kind: "approve" | "reject", reason?: string) => Promise<void>;
@@ -634,13 +638,13 @@ function TACard({
               <Settings2 size={14} /> {t("แก้ไขภาระงาน")}
             </Button>
           )}
-          <Button
+          {canManageTA && <Button
             variant="primary" size="sm"
             disabled={busyAll || rejecting} isPending={busyAll}
             onPress={() => setConfirmAll(true)}
           >
             <Check size={14} /> {t("อนุมัติทุกเดือน")}
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -693,6 +697,7 @@ function TACard({
         <div id={bodyId}>
           <SectionReview
             taId={group.taId}
+            readOnly={!canManageTA}
             taName={group.name}
             sections={group.rows}
             tcId={tcId}
@@ -1331,26 +1336,6 @@ function MonthTable({ weeks, showSections }: { weeks: WeekGroup[]; showSections:
 // moment of the action (ApprovalHistoryEntry.rows), so "ดูรายละเอียด" shows
 // what was actually approved/rejected even if the live work_logs have since
 // changed — it isn't a live re-query into the assignment.
-function formatHistoryAt(iso: string, i: I18n): string {
-  if (!iso) return "";
-  const { t } = i;
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return iso;
-  const diff = Date.now() - dt.getTime();
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return t("เมื่อสักครู่");
-  if (min < 60) return t("{n} นาทีที่แล้ว", { n: min });
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return t("{n} ชม.ที่แล้ว", { n: hr });
-  const day = Math.floor(hr / 24);
-  if (day < 7) return t("{n} วันที่แล้ว", { n: day });
-  // Older than a week — show the calendar date instead of a stale relative.
-  const d = dt.getDate();
-  const m = dt.getMonth() + 1;
-  const y = i.year(dt.getFullYear());
-  return `${d}/${m}/${y}`;
-}
-
 /** "ดูรายละเอียด" body for one history entry — literally MonthTable, the
  *  same detail view the pending queue already uses (decided 11/09/2026: one
  *  detail design on this page, not a second one that looks different). The
@@ -1407,134 +1392,5 @@ function HistoryRowDetail({
         );
       })}
     </div>
-  );
-}
-
-function ApprovalHistoryPanel({
-  history, loading,
-}: {
-  history: ApprovalHistoryEntry[] | undefined;
-  loading: boolean;
-}) {
-  const i18n = useI18n();
-  const { t, intl } = i18n;
-  const count = history?.length ?? 0;
-  // Folded away when there is nothing in it — an empty history used to occupy
-  // half the screen underneath the queue that is the reason for the visit. Once
-  // there IS history it opens, because "what did I already decide" is the
-  // question this panel exists to answer.
-  //
-  // null means "nobody has said" — the default then follows the data, and a
-  // click pins it either way. A plain boolean could not express that, and would
-  // have to guess before the fetch lands.
-  const [userOpen, setUserOpen] = useState<boolean | null>(null);
-  const show = userOpen ?? count > 0;
-  // Which single entry's row snapshot is expanded, if any.
-  const [openId, setOpenId] = useState<number | null>(null);
-
-  return (
-    <Panel padded={false} data-tour="rep-history">
-      <div className="flex items-center gap-2 px-4 py-3">
-        <button
-          type="button"
-          onClick={() => setUserOpen(!show)}
-          aria-expanded={show}
-          className="-mx-1 flex flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-surface-secondary"
-        >
-          <ChevronDown
-            size={14}
-            className={`shrink-0 text-muted transition-transform ${show ? "" : "-rotate-90"}`}
-          />
-          <History size={15} className="text-muted" />
-          <span className="text-sm font-medium">{t("ประวัติการอนุมัติ")}</span>
-          <span className="text-xs text-muted">
-            {loading ? <SkelValue className="h-3 w-20" /> : count > 0 ? t("{n} รายการล่าสุด", { n: count }) : t("ยังไม่มี")}
-          </span>
-        </button>
-      </div>
-      {show && !loading && count > 0 && (
-        <ul className="divide-y divide-(--hairline) border-t border-(--hairline)">
-          {history!.map(h => {
-            const approved = h.action === "worklog.approve";
-            const trackTH = h.track === "special" ? t("พิเศษ") : t("ปกติ");
-            const hasRows = h.rows.length > 0;
-            const rowsOpen = openId === h.id;
-            const rowsHours = h.rows.reduce((s, r) => s + (r.hours || 0), 0);
-            return (
-              <li key={h.id}>
-                <div
-                  role={hasRows ? "button" : undefined}
-                  tabIndex={hasRows ? 0 : undefined}
-                  onClick={hasRows ? () => setOpenId(rowsOpen ? null : h.id) : undefined}
-                  onKeyDown={hasRows ? e => {
-                    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(rowsOpen ? null : h.id); }
-                  } : undefined}
-                  className={`flex items-start gap-3 px-4 py-3 ${hasRows ? "cursor-pointer hover:bg-surface-secondary" : ""}`}
-                >
-                  <span
-                    className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium ${
-                      approved
-                        ? "bg-success-soft text-success-soft-foreground border border-success-soft-border"
-                        : "bg-danger-soft text-danger-soft-foreground border border-danger-soft-border"
-                    }`}
-                  >
-                    {approved ? <Check size={12} /> : <X size={12} />}
-                    {approved ? t("อนุมัติ@status") : t("ส่งกลับ@status")}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm">
-                      <span className="font-medium">{h.ta_name}</span>
-                      <span className="text-muted"> · sec {h.sec_no} ({trackTH})</span>
-                      {hasRows && (
-                        <span className="text-muted"> · {t("{n} รายการ ({h} ชม.)", { n: h.rows.length, h: rowsHours.toFixed(1) })}</span>
-                      )}
-                    </div>
-                    {/* Who did it — not necessarily the viewer. Staff/admin can
-                        act on a course they don't teach, so this is the only
-                        place the lecturer learns it happened at all. */}
-                    {h.actor_name && (
-                      <div className="mt-0.5 text-xs text-muted">
-                        {t("โดย {name}", { name: h.actor_name })}
-                        {h.actor_role && h.actor_role !== "lecturer" && (
-                          <span className="ml-1 rounded bg-surface-secondary px-1.5 py-0.5 text-[11px] font-medium">
-                            {ACTOR_ROLE_TH[h.actor_role] ? t(ACTOR_ROLE_TH[h.actor_role]) : h.actor_role}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {!approved && h.note && (
-                      <div className="mt-1 whitespace-pre-wrap rounded border border-warning-soft-border bg-warning-soft px-2 py-1 text-xs text-warning-soft-foreground">
-                        {t("เหตุผล: {note}", { note: h.note })}
-                      </div>
-                    )}
-                    {hasRows && (
-                      <div className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary">
-                        <ChevronDown size={12} className={`transition-transform ${rowsOpen ? "" : "-rotate-90"}`} />
-                        {t("ดูรายละเอียด")}
-                      </div>
-                    )}
-                  </div>
-                  <Tip content={new Date(h.at).toLocaleString(intl)}><div className="shrink-0 text-xs text-muted">
-                    {formatHistoryAt(h.at, i18n)}
-                  </div></Tip>
-                </div>
-                {/* The frozen snapshot from the moment of the action — not a
-                    live re-query, so it stays correct even if these work_log
-                    rows are later edited or deleted. Same MonthTable the
-                    pending queue uses, not a second detail design. */}
-                {rowsOpen && hasRows && (
-                  <HistoryRowDetail entry={h} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {show && !loading && count === 0 && (
-        <div className="border-t border-(--hairline) px-4 py-6 text-center text-xs text-muted">
-          {t("เมื่อคุณกดอนุมัติหรือส่งกลับให้ TA แก้ไข รายการจะปรากฏที่นี่")}
-        </div>
-      )}
-    </Panel>
   );
 }

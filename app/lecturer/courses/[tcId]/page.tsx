@@ -15,12 +15,13 @@ import { CourseSubmissionPanel } from "../../../components/CourseSubmissionPanel
 import { type TARequestRow } from "../../RequestsTable";
 import { courseCodeLabel } from "../../../lib/courseCode";
 import { Skel, SkelValue } from "../../../components/Skeletons";
+import { CourseTAResponsibility, type TACourseResponsibility } from "../../../components/CourseTAResponsibility";
 import { useI18n } from "../../../lib/i18n/client";
 
 interface Section {
   id: string; sec_no: string; track: string; room?: string;
 }
-interface TC {
+interface TC extends TACourseResponsibility {
   id: string; code: string; alt_codes?: string[]; name_th: string; term_id: string;
   /** คาบที่ตรงวันหยุดและยังไม่กำหนดวันชดเชย */
   unresolved_makeups?: number;
@@ -84,7 +85,7 @@ export default function CoursePage({ params }: { params: Promise<{ tcId: string 
   const notFound = courseError instanceof ApiError && courseError.status === 404;
 
   const courseReqs = (allReqs ?? []).filter(
-    r => r.teaching_course_id === tcId || r.course_code === course?.code,
+    r => r.teaching_course_id ? r.teaching_course_id === tcId : r.course_code === course?.code,
   );
   const reqCounts = countByStatus(courseReqs);
 
@@ -229,12 +230,15 @@ export default function CoursePage({ params }: { params: Promise<{ tcId: string 
             <BudgetStatusCard tcId={tcId} budget={budget} />
             <RequestStatusCard
               tcId={tcId}
+              canManageTA={course?.can_manage_ta === true}
               counts={reqCounts}
               total={courseReqs.length}
               loading={allReqs === undefined || !course}
             />
-            <ReportStatusCard tcId={tcId} count={pendingReports.length} loading={pending === undefined} />
+            <ReportStatusCard canManageTA={course?.can_manage_ta === true} tcId={tcId} count={pendingReports.length} loading={pending === undefined} />
           </div>
+
+          <CourseTAResponsibility course={course} />
 
           {/* Monthly reimbursement status, grouped per TA */}
           <div data-tour="course-submissions" className="mb-4">
@@ -491,9 +495,10 @@ function TrackBudget({
 }
 
 function RequestStatusCard({
-  tcId, counts, total, loading,
+  tcId, counts, total, loading, canManageTA,
 }: {
   tcId: string;
+  canManageTA: boolean;
   counts: Record<string, number>;
   total: number;
   loading: boolean;
@@ -506,7 +511,7 @@ function RequestStatusCard({
       title={t("คำขอ TA")}
       tone={counts.rejected > 0 ? "warn" : counts.approved > 0 ? "success" : "brand"}
       href={`/lecturer/courses/${tcId}/request`}
-      hrefLabel={total === 0 ? t("ส่งคำขอ TA") : t("จัดการคำขอ")}
+      hrefLabel={!canManageTA ? t("ดูคำขอ TA") : total === 0 ? t("ส่งคำขอ TA") : t("จัดการคำขอ")}
     >
       {loading ? (
         <>
@@ -522,7 +527,7 @@ function RequestStatusCard({
       ) : total === 0 ? (
         <div className="text-sm text-muted">
           {t("ยังไม่มีคำขอ TA สำหรับวิชานี้")}
-          <div className="text-xs mt-1">{t("ส่งคำขอเพื่อระบุ TA และภาระงานรายสัปดาห์")}</div>
+          <div className="text-xs mt-1">{canManageTA ? t("ส่งคำขอเพื่อระบุ TA และภาระงานรายสัปดาห์") : t("อาจารย์หลักเป็นผู้จัดการคำขอ TA ของรายวิชา")}</div>
         </div>
       ) : (
         <>
@@ -554,10 +559,11 @@ function RequestStatusCard({
 }
 
 function ReportStatusCard({
-  tcId, count, loading,
+  tcId, count, loading, canManageTA,
 }: {
   tcId: string;
   count: number;
+  canManageTA: boolean;
   loading: boolean;
 }) {
   const { t } = useI18n();
@@ -567,7 +573,7 @@ function ReportStatusCard({
       title={t("รายงาน TA")}
       tone={count > 0 ? "warn" : "brand"}
       href={`/lecturer/courses/${tcId}/reports`}
-      hrefLabel={count > 0 ? t("ตรวจและอนุมัติ") : t("ดูรายการ")}
+      hrefLabel={count > 0 && canManageTA ? t("ตรวจและอนุมัติ") : t("ดูรายการ")}
     >
       {loading ? (
         <>
