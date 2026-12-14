@@ -76,7 +76,7 @@ const SEMESTER_LABEL: Record<number, string> = { 1: msg("ภาคต้น"), 2
 const STATUS_META: Record<string, { tone: "success" | "danger" | "warn" | "neutral"; label: string }> = {
   approved:  { tone: "success", label: msg("อนุมัติ@status") },
   rejected:  { tone: "danger",  label: msg("ปฏิเสธ@status") },
-  submitted: { tone: "warn",    label: msg("รอตารางเรียน") },
+  submitted: { tone: "warn",    label: msg("รอเอกสาร / ตารางเรียน") },
   cancelled: { tone: "neutral", label: msg("ยกเลิก@status") },
   draft:     { tone: "neutral", label: msg("ฉบับร่าง") },
 };
@@ -249,7 +249,7 @@ export default function TARequestsPage() {
             options={[
               { id: "", label: t("ทุกสถานะ") },
               { id: "approved", label: t("สำเร็จ (อนุมัติ)") },
-              { id: "submitted", label: t("รอผล (รอตารางเรียน)") },
+              { id: "submitted", label: t("รอผล (เอกสาร / ตารางเรียน)") },
               { id: "rejected", label: t("ปฏิเสธ@status") },
               { id: "cancelled", label: t("ยกเลิก@status") },
               { id: "draft", label: t("ฉบับร่าง") },
@@ -265,7 +265,7 @@ export default function TARequestsPage() {
             <Chip tone="success"><CheckCircle2 size={12} /> {t("อนุมัติ@status")} {listReady ? approvedCount : <SkelValue className="h-3 w-4" />}</Chip>
             <Chip tone="danger"><XCircle size={12} /> {t("ปฏิเสธ@status")} {listReady ? rejectedCount : <SkelValue className="h-3 w-4" />}</Chip>
             {listReady && waitingCount > 0 && (
-              <Chip tone="warn"><Clock size={12} /> {t("รอตารางเรียน")} {waitingCount}</Chip>
+              <Chip tone="warn"><Clock size={12} /> {t("รอเอกสาร / ตารางเรียน")} {waitingCount}</Chip>
             )}
           </div>
         </div>
@@ -413,7 +413,7 @@ function ExpandedBody({ id, summary }: { id: string; summary: RequestSummary }) 
         {waiting ? <Clock size={14} /> : allPass ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
         <span>
           {waiting
-            ? t("รอ TA บันทึกตารางเรียน ระบบจะตัดสินให้อัตโนมัติทันทีที่บันทึก โดยไม่ต้องรอ TA คนอื่น")
+            ? t("รอเอกสารผ่านอนุมัติครบและตารางเรียนเรียบร้อย ระบบจะพิจารณาคำขออัตโนมัติเป็นรายคน")
             : allPass
             ? t("ระบบตรวจสอบผ่านทุกข้อ ({n} รายการ)", { n: checks.length })
             : t("ผ่าน {pass}/{total} รายการ", { pass: passCount, total: checks.length })}

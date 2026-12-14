@@ -5985,5 +5985,14 @@
  "คำขอ TA ของรายวิชาที่ผู้สอนทุกคนดูร่วมกัน": "Course TA requests shared with all lecturers",
  "ต้องกำหนดอาจารย์หลักก่อนส่งคำขอ TA": "Assign a lead lecturer before filing a TA request",
  "ระบบส่งคำขอในนามอาจารย์หลัก บันทึกว่าคุณเป็นผู้ส่งแทน และแจ้งอาจารย์หลักให้ทราบ": "The request is filed for the lead lecturer. You are recorded as the sender and the lead is notified.",
- "กำหนดผู้รับผิดชอบหลักที่หน้าวิชาที่เปิดสอนก่อน แล้วจึงกลับมาส่งคำขอ": "Assign the lead in the teaching course settings, then return to file the request."
+ "กำหนดผู้รับผิดชอบหลักที่หน้าวิชาที่เปิดสอนก่อน แล้วจึงกลับมาส่งคำขอ": "Assign the lead in the teaching course settings, then return to file the request.",
+ "รอเอกสาร / ตารางเรียน": "Awaiting documents / timetable",
+ "รอผล (เอกสาร / ตารางเรียน)": "Pending (documents / timetable)",
+ "รอเอกสารผ่านอนุมัติครบและตารางเรียนเรียบร้อย ระบบจะพิจารณาคำขออัตโนมัติเป็นรายคน": "Awaiting approval of all required documents and a complete timetable. Requests will be reviewed automatically for each TA.",
+ "รออนุมัติ · เอกสาร / ตารางเรียน": "Pending approval · documents / timetable",
+ "รอเอกสาร / ตารางเรียน {n} คน": "Awaiting documents / timetable: {n} TAs",
+ "อนุมัติ {approved} คน · รอเอกสาร / ตารางเรียน {waiting} คน ระบบจะพิจารณาอัตโนมัติเมื่อครบเงื่อนไข": "Approved: {approved} TAs · Awaiting documents / timetable: {waiting} TAs. Requests will be reviewed automatically once all prerequisites are met.",
+ "ระบบจะพิจารณาเมื่อเอกสารผ่านอนุมัติครบและตารางเรียนเรียบร้อย": "Requests will be reviewed once all required documents are approved and the timetable is complete.",
+ "รอเอกสารผ่านการอนุมัติจากเจ้าหน้าที่ครบทุกประเภท": "Awaiting staff approval of all required documents",
+ "ตรวจสอบสถานะเอกสาร": "Check document status"
 }

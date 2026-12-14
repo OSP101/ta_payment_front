@@ -155,6 +155,7 @@ interface PendingRequest {
   sections: string[];
   /** This TA has no timetable for the request's term — the only thing it waits on. */
   waiting_on_me: boolean;
+  waiting_on_documents?: boolean;
   requires_resubmission?: boolean;
   /** Other TAs on an older shared request who still owe a timetable. */
   waiting_on_others: number;
@@ -724,13 +725,20 @@ function PendingRequestCard({ req, docsTodo }: { req: PendingRequest; docsTodo: 
           <>
             <div className="font-medium text-warning-soft-foreground">{t("รอคุณบันทึกตารางเรียนภาคเรียน {term}", { term })}</div>
             <div className="mt-0.5 text-muted">
-              {t(req.requires_resubmission ? "กรอกตารางเรียนให้ครบแล้วกดยืนยัน ระบบจะพิจารณาคำขอ TA ใหม่" : "ระบบจะพิจารณาคำขอให้อัตโนมัติทันทีที่บันทึกตารางเรียน")}
+              {t(req.requires_resubmission ? "กรอกตารางเรียนให้ครบแล้วกดยืนยัน ระบบจะพิจารณาคำขอ TA ใหม่" : "ระบบจะพิจารณาเมื่อเอกสารผ่านอนุมัติครบและตารางเรียนเรียบร้อย")}
             </div>
             <Link
               href={`/ta/schedule?term_id=${req.term_id}`}
               className="mt-1.5 inline-flex items-center gap-1 font-medium text-link underline underline-offset-2"
             >
               {t("ไปสร้างตารางเรียน")} <ArrowRight size={12} />
+            </Link>
+          </>
+        ) : req.waiting_on_documents ? (
+          <>
+            <div className="font-medium text-foreground">{t("รอเอกสารผ่านการอนุมัติจากเจ้าหน้าที่ครบทุกประเภท")}</div>
+            <Link href="/ta/documents" className="mt-1.5 inline-flex items-center gap-1 font-medium text-link underline underline-offset-2">
+              {t("ตรวจสอบสถานะเอกสาร")} <ArrowRight size={12} />
             </Link>
           </>
         ) : req.waiting_on_others > 0 ? (

@@ -1,0 +1,11 @@
+{
+ "รอเอกสาร / ตารางเรียน": "Awaiting documents / timetable",
+ "รอผล (เอกสาร / ตารางเรียน)": "Pending (documents / timetable)",
+ "รอเอกสารผ่านอนุมัติครบและตารางเรียนเรียบร้อย ระบบจะพิจารณาคำขออัตโนมัติเป็นรายคน": "Awaiting approval of all required documents and a complete timetable. Requests will be reviewed automatically for each TA.",
+ "รออนุมัติ · เอกสาร / ตารางเรียน": "Pending approval · documents / timetable",
+ "รอเอกสาร / ตารางเรียน {n} คน": "Awaiting documents / timetable: {n} TAs",
+ "อนุมัติ {approved} คน · รอเอกสาร / ตารางเรียน {waiting} คน ระบบจะพิจารณาอัตโนมัติเมื่อครบเงื่อนไข": "Approved: {approved} TAs · Awaiting documents / timetable: {waiting} TAs. Requests will be reviewed automatically once all prerequisites are met.",
+ "ระบบจะพิจารณาเมื่อเอกสารผ่านอนุมัติครบและตารางเรียนเรียบร้อย": "Requests will be reviewed once all required documents are approved and the timetable is complete.",
+ "รอเอกสารผ่านการอนุมัติจากเจ้าหน้าที่ครบทุกประเภท": "Awaiting staff approval of all required documents",
+ "ตรวจสอบสถานะเอกสาร": "Check document status"
+}

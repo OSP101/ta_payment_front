@@ -1056,7 +1056,7 @@ function RequestFormSection({
         setErr(reason);
         const passed = [
           approvedN ? t("อนุมัติ {n} คน", { n: approvedN }) : "",
-          waitingN ? t("รอตารางเรียน {n} คน", { n: waitingN }) : "",
+          waitingN ? t("รอเอกสาร / ตารางเรียน {n} คน", { n: waitingN }) : "",
           extend.length ? t("เพิ่ม section {n} คน", { n: extend.length }) : "",
         ].filter(Boolean);
         if (passed.length) {
@@ -1089,7 +1089,7 @@ function RequestFormSection({
         // nothing to judge. Say so plainly rather than implying approval —
         // and that each one is decided on their own, not when all are in.
         notify.success(approvedN
-          ? t("อนุมัติ {approved} คน · รอตารางเรียน {waiting} คน ระบบจะตัดสินให้แต่ละคนอัตโนมัติเมื่อบันทึกตารางเรียน", { approved: approvedN, waiting: waitingN })
+          ? t("อนุมัติ {approved} คน · รอเอกสาร / ตารางเรียน {waiting} คน ระบบจะพิจารณาอัตโนมัติเมื่อครบเงื่อนไข", { approved: approvedN, waiting: waitingN })
           : t("ส่งคำขอแล้ว ระบบจะตัดสินให้ TA แต่ละคนอัตโนมัติเมื่อบันทึกตารางเรียน"));
         onSubmitted();
         return;
