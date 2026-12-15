@@ -9,7 +9,8 @@ import { beginRequest, endRequest } from "./loadingBar";
 import { tc as clientTc } from "./i18n/client";
 import { interpolate, msg, type Vars } from "./i18n/core";
 import { recordAPI, responseReference, type DiagnosticReference } from "./apiTelemetry";
-import { requestTimeout } from "./requestTimeout";
+import { requestFailure, requestTimeout } from "./requestTimeout";
+import { ObsoleteReadError, startPageRead } from "./pageRequests";
 
 // This module is also loaded on the server (lib/session → getMe), where the
 // client-only tc() must not be called; there the Thai key is returned as is.
@@ -350,7 +351,7 @@ async function parseError(path: string, res: Response): Promise<ApiError> {
 // /auth/heartbeat fires silently in the background on user activity (see
 // SessionActivityGuard) — it never reflects something the user is waiting
 // on, so it must not flash the top loading bar.
-const SILENT_PATHS = ["/auth/heartbeat"];
+const SILENT_PATHS = ["/auth/heartbeat", "/support/attention", "/me/notifications/unread-count"];
 
 /** Shared transport for JSON, uploads, and locking downloads. */
 export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -366,7 +367,7 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
   try {
     response = await fetch(input, {...init, headers});
   } catch (error) {
-    recordAPI(path, init.method ?? "GET", started, undefined, error);
+    recordAPI(path, init.method ?? "GET", started, undefined, requestFailure(error, init.signal));
     throw error;
   }
   recordAPI(path, init.method ?? "GET", started, response);
@@ -378,7 +379,8 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const tracked = !SILENT_PATHS.includes(path);
   if (tracked) beginRequest();
-  const timeout = requestTimeout(TIMEOUT_MS, init.signal);
+  const read = startPageRead(init.method, init.signal);
+  const timeout = requestTimeout(TIMEOUT_MS, read?.signal ?? init.signal);
   try {
     let res: Response;
     try {
@@ -404,8 +406,16 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (res.status === 204) return undefined as unknown as T;
     if (ct.includes("application/json")) return (await res.json()) as T;
     return (await res.blob()) as unknown as T;
+  } catch (error) {
+    // Abandoned reads must not open the global dialog over the next page.
+    if (read?.signal.reason instanceof ObsoleteReadError) throw read.signal.reason;
+    if (read?.signal.aborted || init.signal?.aborted) throw new DOMException("Request cancelled", "AbortError");
+    // Cover a response body that stalls after its headers have arrived too.
+    if (timeout.timedOut()) throw new ApiError(408, humanMessage(408, ""));
+    throw error;
   } finally {
     timeout.dispose();
+    read?.dispose();
     if (tracked) endRequest();
   }
 }
@@ -736,6 +746,7 @@ const presentedErrors = new WeakSet<object>();
 
 /** Format an error and offer the shared report dialog in the browser. */
 export function errMessage(e: unknown): string {
+  if (e instanceof Error && e.name === "AbortError") return "";
   const message = errorText(e);
   const fresh = typeof e !== "object" || e === null || !presentedErrors.has(e);
   if (typeof e === "object" && e !== null) presentedErrors.add(e);

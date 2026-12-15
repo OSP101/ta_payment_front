@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isLoading, subscribeLoading } from "../lib/loadingBar";
+import { usePathname } from "next/navigation";
+import { syncPageRequests } from "../lib/pageRequests";
 
 /**
  * YouTube/GitHub-style top progress bar driven by app/lib/loadingBar.ts's
@@ -18,6 +20,8 @@ const TRICKLE_MS = 250;
 const FADE_MS = 200;
 
 export default function TopLoadingBar() {
+  const pathname = usePathname();
+  useEffect(() => { syncPageRequests(pathname); }, [pathname]);
   const loading = useSyncExternalStore(subscribeLoading, isLoading, () => false);
   const [progress, setProgress] = useState(0);
   const [visible, setVisible] = useState(false);

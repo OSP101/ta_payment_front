@@ -5,7 +5,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-async function moduleAt(modulePath, sentry = {}, browser = {}) {
+async function moduleAt(modulePath, sentry = {}, browser = {}, runtime = {}) {
   const cache = new Map();
   const load = file => {
     file = pathResolve(file);
@@ -13,7 +13,7 @@ async function moduleAt(modulePath, sentry = {}, browser = {}) {
     const exports = {}; cache.set(file, exports);
     const code = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
     const context = { exports, require: name => name.startsWith('.') ? load(path.join(path.dirname(file), name + '.ts')) : sentry,
-      window: {location: {pathname: '/staff/claims'}, dispatchEvent: () => false, ...browser}, performance: {now: () => 100}, process: {env: {}}, structuredClone, CustomEvent: class { constructor(type, options) { this.type=type; Object.assign(this, options); } }, Error, Headers };
+      window: {location: {pathname: '/staff/claims'}, dispatchEvent: () => false, ...browser}, performance: {now: () => 100}, process: {env: {}}, structuredClone, CustomEvent: class { constructor(type, options) { this.type=type; Object.assign(this, options); } }, Error, Headers, AbortController, DOMException, setTimeout, clearTimeout, ...runtime };
     vm.runInNewContext(code, context);
     return exports;
   };
@@ -21,6 +21,39 @@ async function moduleAt(modulePath, sentry = {}, browser = {}) {
   return load(modulePath);
 
 }
+
+test('deadline AbortError is recorded as timeout while caller cancellation stays silent', async () => {
+  let deadline;
+  const { requestTimeout, requestFailure } = await moduleAt('app/lib/requestTimeout.ts', {}, {}, {
+    setTimeout: fn => { deadline = fn; return 1; }, clearTimeout: () => {},
+  });
+  const events = [];
+  const telemetry = await moduleAt('app/lib/apiTelemetry.ts', {
+    isInitialized: () => true, addBreadcrumb: () => {}, captureMessage: (...args) => events.push(args),
+  });
+  const abort = new DOMException('private browser message', 'AbortError');
+  const timeout = requestTimeout(20000);
+  deadline();
+  assert.equal(timeout.timedOut(), true);
+  const failure = requestFailure(abort, timeout.signal);
+  assert.equal(failure.name, 'TimeoutError');
+  telemetry.recordAPI('/me/documents?secret=private', 'GET', 0, undefined, failure);
+  assert.equal(events.length, 1);
+  assert.equal(events[0][1].tags.failure_kind, 'timeout');
+  assert.equal(events[0][1].tags.route, '/me/documents');
+  assert.ok(!JSON.stringify(events).includes('private'));
+  timeout.dispose();
+
+  const parent = new AbortController();
+  const cancelled = requestTimeout(20000, parent.signal);
+  parent.abort();
+  deadline();
+  assert.equal(cancelled.timedOut(), false);
+  assert.equal(requestFailure(abort, cancelled.signal), abort);
+  telemetry.recordAPI('/me/documents', 'GET', 0, undefined, requestFailure(abort, cancelled.signal));
+  assert.equal(events.length, 1);
+  cancelled.dispose();
+});
 
 test('API failures carry validated references and exclude bodies and query strings', async () => {
   const breadcrumbs = [], events = [];

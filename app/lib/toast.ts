@@ -60,6 +60,8 @@ export const toast = Object.assign(
     info: (message: ReactNode, opts?: Opts) => heroToast.info(tx(message), withTimeout("info", message, txo(opts))),
     warning: (message: ReactNode, opts?: Opts) => heroToast.warning(tx(message), withTimeout("warning", message, txo(opts))),
     danger: (message: ReactNode, opts?: Opts) => {
+      // errMessage intentionally returns an empty string for cancelled reads.
+      if (message === "") return "";
       if (typeof window !== "undefined" && typeof message === "string") {
         if (showProblem(String(tx(message)) + (typeof opts?.description === "string" ? `\n${tx(opts.description)}` : ""))) return "problem-modal";
       }

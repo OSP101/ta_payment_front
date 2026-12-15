@@ -2,7 +2,7 @@
 import FooterCredit from "../components/FooterCredit";
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import loginPhoto from "../../public/images/image-cp-login.jpg";
 import {
   Avatar,
@@ -37,6 +37,7 @@ import LanguageSwitch from "../components/LanguageSwitch";
 import { msg, useI18n } from "../lib/i18n/client";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const desktopPhoto = getImageProps({ src: loginPhoto, alt: "", fill: true, sizes: "46vw" }).props;
 const THAI_RE = /[฀-๿]/;
 
 /**
@@ -94,7 +95,7 @@ function KkuSsoButton({ href, children }: { href: string; children: React.ReactN
       className="group flex items-center gap-3 w-full h-14 pl-2 pr-4 rounded-xl border border-border bg-surface text-foreground shadow-sm transition hover:border-[#A63A22]/50 hover:bg-[#A63A22]/[0.03] hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
     >
       <span className="grid place-items-center size-10 shrink-0 rounded-lg bg-white">
-        <Image src="/images/kku-logo-mark.png" alt="" width={108} height={192} unoptimized priority className="h-9 w-auto" />
+        <Image src="/images/kku-logo-mark.png" alt="" width={108} height={192} sizes="21px" priority className="h-9 w-auto" />
       </span>
       <span className="flex-1 min-w-0 text-left">
         <span className="block font-medium text-[15px] leading-tight">{children}</span>
@@ -453,18 +454,20 @@ export default function LoginForm({
           covers it; the focal point keeps the sign in view when a narrow
           window crops the sides. */}
       <aside className="relative hidden lg:flex flex-col justify-between overflow-hidden bg-[#171717] text-white px-10 py-8">
-        {/* Static import, so the build knows the size and inlines a tiny
-            blurred copy that paints at once while the real photo loads. */}
-        <Image
-          src={loginPhoto}
-          alt={t("ป้ายวิทยาลัยการคอมพิวเตอร์ มหาวิทยาลัยขอนแก่น")}
-          fill
-          sizes="46vw"
-          placeholder="blur"
-          loading="eager"
-          fetchPriority="high"
-          className="object-cover object-[47%_60%]"
-        />
+        {/* A hidden eager Image still downloads on phones. Let the browser
+            choose a desktop-only source before it makes any image request. */}
+        <picture className="absolute inset-0">
+          <source media="(min-width: 1024px)" srcSet={desktopPhoto.srcSet} sizes="46vw" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+            alt={t("ป้ายวิทยาลัยการคอมพิวเตอร์ มหาวิทยาลัยขอนแก่น")}
+            decoding="async"
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover object-[47%_60%]"
+            style={{ backgroundImage: `url(${loginPhoto.blurDataURL})`, backgroundSize: "cover" }}
+          />
+        </picture>
         {/* Dark bands behind the top brand row and the bottom copyright so
             white text stays readable over sky and pavement. */}
         <div aria-hidden className="absolute inset-x-0 top-0 h-48 bg-gradient-to-b from-black/75 to-transparent" />
@@ -644,7 +647,7 @@ export default function LoginForm({
                           card; everything else is quieter around them. */}
                       <div className="rounded-2xl border border-border bg-surface shadow-sm overflow-hidden">
                         <div className="flex items-center gap-2.5 px-4 h-12 border-b border-border">
-                          <Image src="/images/kku-logo-mark.png" alt="" width={108} height={192} unoptimized className="h-7 w-auto" />
+                          <Image src="/images/kku-logo-mark.png" alt="" width={108} height={192} sizes="16px" className="h-7 w-auto" />
                           <span className="text-sm font-medium text-foreground">KKU Account</span>
                           <Chip color="success" variant="soft" size="sm" className="ml-auto">
                             <BadgeCheck className="size-3.5" />

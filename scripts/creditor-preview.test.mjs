@@ -23,6 +23,7 @@ test('creditor PDF POST works without AbortSignal.timeout or AbortSignal.any', a
   let request;
   const { api } = await load('app/lib/api.ts', {
     './requestTimeout': timeout,
+    './pageRequests': await load('app/lib/pageRequests.ts'),
     './i18n/core': { msg: value => value, interpolate: value => value },
     './loadingBar': { beginRequest() {}, endRequest() {} },
     './concurrentEdits': { editRequestHeaders: async () => ({}), rememberEditViews() {} },
@@ -78,6 +79,7 @@ test('real request preparation supports Safari without randomUUID', async () => 
   let request;
   const { api } = await load('app/lib/api.ts', {
     './requestTimeout': await load('app/lib/requestTimeout.ts'),
+    './pageRequests': await load('app/lib/pageRequests.ts'),
     './i18n/core': { msg: value => value, interpolate: value => value },
     './loadingBar': { beginRequest() {}, endRequest() {} },
     './concurrentEdits': edits,
