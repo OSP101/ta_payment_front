@@ -41,7 +41,7 @@ try {
   }
   await page.close();
  }
- for (const [hours, allowed] of [[0, true], [0.5, true], [4.5, true], [6, true], [6.5, false]]) {
+ for (const [hours, allowed] of [[0, true], [0.5, true], [6, true], [6.5, true], [9.5, true], [10, true], [10.5, false]]) {
   await seed(hours);
   const page = await browser.newPage();
   await page.addInitScript(() => localStorage.setItem('ta-payment:request-guide:v1:lecturer-playground', '1'));
@@ -53,5 +53,5 @@ try {
   await page.close();
  }
  assert.deepEqual(errors,[]);
- console.log('PASS: co-taught 5+5=10, below-10 accepted, explanation, raw section payload, desktop and mobile');
+ console.log('PASS: co-taught 5+5=10, graduate totals through 20 accepted and 21 blocked, explanation, raw section payload, desktop and mobile');
 } finally { await browser.close(); }

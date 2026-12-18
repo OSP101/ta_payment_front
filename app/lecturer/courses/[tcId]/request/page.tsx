@@ -1,4 +1,5 @@
 "use client";
+import { GRAD_MAX_HRS } from "../../../../lib/workloadPolicy";
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR, { mutate } from "swr";
@@ -190,10 +191,9 @@ type WindowState =
   | { phase: "ontime"; window: RequestWindow; remainingMs: number }
   | { phase: "late"; window: RequestWindow; closedAt: number };
 
-const GRAD_MAX_HRS = 12;
 // Mirrors the backend's gradReviewHourCap (ta_request.go) — ตรวจการบ้าน
 // (grade_hrs) is the only duty grad TAs can log through this form, capped
-// flat regardless of how much of the 12h total is still remaining.
+// flat regardless of how much of the 20h total is still remaining.
 const GRAD_REVIEW_HOUR_CAP = 2;
 // ประกาศ 731/2565 + 1080/2565 คุมเป็น "ชม./วัน" แต่ฟอร์มกรอกเป็น "ชม./สัปดาห์"
 // จึงแปลงด้วยจำนวนวันทำการ (ต้องตรงกับ workingDaysPerWeek ฝั่ง backend ไม่งั้น
@@ -258,7 +258,7 @@ function workloadOf(a: Assignment, sectionId: string): WorkloadFields {
 /** Weekly hours for one section, using only the fields its level applies to. */
 function sectionHours(w: WorkloadFields, level: string): number {
   if (level === "master" || level === "phd") {
-    // prep_hrs/other_hrs count toward the 12h regulation TOTAL (this sum)
+    // prep_hrs/other_hrs count toward the 20h regulation TOTAL (this sum)
     // but are otherwise administrative-only — see the isGrad workload block
     // below and authz.go's AllowOther/WeeklyCapOther.
     return w.help_teach_hrs + w.prep_hrs + w.grade_hrs + w.other_hrs;
@@ -685,11 +685,11 @@ function RequestFormSection({
   const firstSectionId = course?.sections?.[0]?.id ?? "";
 
   const taChosen = assignments.length > 0 && assignments.every(a => a.ta_id);
-  // Grad TAs must stay at or below 12 hr/week (regulation for บัณฑิตศึกษา);
+  // Grad TAs must stay at or below 20 hr/week (regulation for บัณฑิตศึกษา);
   // undergrad still needs a positive total.
   const weeklyCapFor = useCallback((a: Assignment) => {
     // บัณฑิตศึกษา: เพดานรายวันไม่เกี่ยวกับการส่งคำขอ (ย้ายไปคุมที่ฟังก์ชันลงเวลา
-    // งานแทนแล้ว) — ตอนส่งคำขอคุมแค่ ไม่เกิน 12 ชม./สัปดาห์ ผ่าน GRAD_MAX_HRS
+    // งานแทนแล้ว) — ตอนส่งคำขอคุมแค่ ไม่เกิน 20 ชม./สัปดาห์ ผ่าน GRAD_MAX_HRS
     if (a.level === "master" || a.level === "phd") return Infinity;
     const tracks = (course?.sections ?? [])
       .filter(s => a.section_ids.includes(s.id))
@@ -725,7 +725,7 @@ function RequestFormSection({
   const sectionCapsOk = assignments.every(a =>
     a.section_ids.every(sid => {
       const w = workloadOf(a, sid);
-      if (a.level === "master" || a.level === "phd") return true; // grad uses the 12-hour ceiling
+      if (a.level === "master" || a.level === "phd") return true; // grad uses the 20-hour ceiling
       const hrs = sectionWeeklyHours(secs.find(x => x.id === sid));
       // ปฏิบัติการ is either-or; declaring both is refused server-side.
       if (w.lab_hrs > 0.001 && w.lab_other_hrs > 0.001) return false;
@@ -1877,7 +1877,7 @@ function AssignmentBlock({
                     <div className="p-2 sm:p-3">
                       {isGrad ? (
                         (() => {
-                          // Grad regulation bounds the TA's TOTAL at 12 h/week,
+                          // Grad regulation bounds the TA's TOTAL at 20 h/week,
                           // so ช่วยสอน/เตรียมการสอน/อื่นๆ may each only grow by
                           // what the total has left — computed across
                           // sections, including every section on new requests.
@@ -1893,7 +1893,7 @@ function AssignmentBlock({
                           // ≤2h/week, same as undergrad's simplicity. But
                           // เตรียมการสอน/อื่นๆ (prep_hrs/other_hrs) stay on
                           // THIS form to describe additional workload
-                          // within the 12h graduate-school ceiling. They are
+                          // within the 20h graduate-school ceiling. They are
                           // administrative only from here on: never turned
                           // into a worklog duty card or a payable hour (see
                           // AllowOther/WeeklyCapOther in authz.go, hardcoded
@@ -1913,7 +1913,7 @@ function AssignmentBlock({
                                   onD={v => onWorkload(idx, sid, { grade_desc: v })} />
                               </div>
                               {/* <div className="text-[11px] text-ink-3">
-                                สองรายการถัดไปใช้ระบุภาระงานเพิ่มเติม โดยชั่วโมงรวมต้องไม่เกิน 12 ชม./สัปดาห์
+                                สองรายการถัดไปใช้ระบุภาระงานเพิ่มเติม โดยชั่วโมงรวมต้องไม่เกิน 20 ชม./สัปดาห์
                                 — ไม่ถูกนำไปสร้างตารางลงเวลาหรือคำนวณค่าตอบแทน
                               </div> */}
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1970,7 +1970,7 @@ function AssignmentBlock({
             : !isGrad && total === 0
             ? t("ยังไม่ได้ระบุภาระงาน")
             : isGrad
-            ? t("ไม่เกิน 12 ชม./สัปดาห์")
+            ? t("ไม่เกิน 20 ชม./สัปดาห์")
             : t("ภาระงานรวม");
           return (
             <div data-tour="req-total" className={

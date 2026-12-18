@@ -447,7 +447,7 @@ function PersonPane({ person, onChanged }: { person: Pending; onChanged: () => v
           {t("ยังไม่มีเอกสารที่ส่งเข้ามา")}
         </div>
       ) : (
-        <div className="mt-3 min-h-0 flex-1">
+        <div className="mt-3 shrink-0">
           <DocPanel
             key={selectedDoc.id}
             userId={person.user_id}
@@ -515,7 +515,7 @@ function DocPanel({
   return (
     <section
       id={docAnchor(doc.id)}
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface"
+      className="flex flex-col overflow-hidden rounded-xl border border-[var(--hairline)] bg-surface"
     >
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--hairline)] px-4 py-2.5">
         <FileText size={15} className="text-muted" />
@@ -584,17 +584,19 @@ function DocPanel({
 
       {/* Rendered immediately — the officer should never have to click to see
           the document they are being asked to judge. */}
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-slate-50 [container-type:size]">
+      {/* Use a common reading width instead of shrinking each file to the
+          remaining screen height. The person pane scrolls for long documents. */}
+      <div className="flex justify-center bg-slate-50">
         {deleted ? (
           <div className="flex items-center gap-2 p-8 text-sm text-muted">
             <AlertTriangle size={16} /> {t("ไฟล์ถูกลบตามระยะเวลาเก็บรักษาที่กำหนดแล้ว")}
           </div>
         ) : isImage ? (
-          // Fit images within the same available space as PDF previews.
+          // Match the PDF reading width while retaining the image's proportions.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={url} alt={doc.filename} className="max-h-full max-w-full object-contain" />
+          <img src={url} alt={doc.filename} className="block h-auto w-full max-w-[1000px] self-start" />
         ) : (
-          <PdfFrame src={url} title={doc.filename} fitToContainer />
+          <PdfFrame src={url} title={doc.filename} className="max-w-[1000px]" />
         )}
       </div>
     </section>
