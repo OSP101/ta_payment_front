@@ -1,5 +1,6 @@
 "use client";
 import TADataResetModal from "./TADataResetModal";
+import ChangeUserRolesModal from "./ChangeUserRolesModal";
 import TotpField from "../../components/TotpField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
@@ -320,6 +321,7 @@ export default function UsersPage() {
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
+  const [changingRoles, setChangingRoles] = useState<User | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
   const [deactivating, setDeactivating] = useState<User | null>(null);
   const [reactivating, setReactivating] = useState<User | null>(null);
@@ -453,6 +455,7 @@ export default function UsersPage() {
         const spacer = <span className="inline-block w-8" aria-hidden />;
         const ta = u.roles.includes("ta");
         const more: Array<{ id: string; label: string; icon: React.ReactNode; run: () => void; danger?: boolean }> = [];
+        if (isAdmin && u.id !== me?.id && u.is_active) more.push({ id: "roles", label: t("เปลี่ยนสิทธิ์การใช้งาน"), icon: <ShieldAlert className="size-4" />, run: () => setChangingRoles(u) });
         if (ta) {
           more.push({ id: "reset-data", label: t("รีเซ็ตข้อมูล TA"), icon: <RotateCcw className="size-4" />, run: () => setResetDataFor(u), danger: true });
           more.push({ id: "history", label: t("ประวัติการศึกษา"), icon: <GraduationCap className="size-4" />, run: () => setHistoryFor(u) });
@@ -570,6 +573,7 @@ export default function UsersPage() {
 
       <CreateUserModal open={creating} onClose={() => setCreating(false)} />
       {editing && <EditUserModal user={editing} onClose={() => setEditing(null)} />}
+      {changingRoles && <ChangeUserRolesModal user={changingRoles} onClose={() => setChangingRoles(null)} onSaved={() => { void refreshUsers().catch(notify.error); }} />}
       {resetting && <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />}
       {deactivating && <DeactivateModal user={deactivating} onClose={() => setDeactivating(null)} />}
       {reactivating && <ReactivateModal user={reactivating} onClose={() => setReactivating(null)} />}
@@ -1049,7 +1053,7 @@ function EditUserModal({ user, onClose }: { user: User; onClose: () => void }) {
                 {user.roles.map(r => <Chip key={r} tone="neutral">{t(ROLE_LABEL[r] ?? r)}</Chip>)}
               </div>
               <div className="text-xs text-muted mt-1.5">
-                {t("เปลี่ยนบทบาทหลังสร้างบัญชีไม่ได้ หากต้องการเปลี่ยน ให้สร้างบัญชีใหม่ด้วยบทบาทที่ถูกต้อง")}
+                {t("เปลี่ยนสิทธิ์ได้จากเมนู “เปลี่ยนสิทธิ์การใช้งาน” โดยผู้ดูแลระบบอีกคน พร้อมเหตุผลและรหัส TOTP")}
               </div>
             </div>
             {/* สิทธิ์ผู้บริหารไม่ได้ติ๊กตรงนี้อีกต่อไป — มาจากการถือตำแหน่งฝ่ายบริหาร
