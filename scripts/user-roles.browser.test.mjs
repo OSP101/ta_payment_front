@@ -27,7 +27,7 @@ export default function Test(){return <UsersPage/>}`);
     await pause(500);
   }
   browser = await chromium.launch({ channel: process.env.USERS_CHROME_CHANNEL || 'chrome' });
-  for (const scenario of ['success', 'pending-work', 'last-admin', 'stale', 'load-failure', 'staff', 'self']) {
+  for (const scenario of ['success', 'pending-work', 'last-admin', 'stale', 'invalid-totp', 'load-failure', 'staff', 'self']) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -50,6 +50,7 @@ export default function Test(){return <UsersPage/>}`);
         requests.push(req.postDataJSON());
         expect(JSON.parse(req.headers()['x-edit-views'] || '{}')[`user:${user.id}`]).toBe('role-view');
         if (scenario === 'stale') return route.fulfill({ status: 409, json: { error: 'สิทธิ์ของบัญชีเปลี่ยนไปแล้ว กรุณาปิดหน้าต่างและโหลดข้อมูลใหม่' } });
+        if (scenario === 'invalid-totp') return route.fulfill({ status: 401, json: { error: 'รหัส TOTP ไม่ถูกต้อง หมดอายุ หรือใช้ไปแล้ว กรุณารอรหัสใหม่จากแอป Authenticator' } });
         user.roles = req.postDataJSON().roles;
         return route.fulfill({ json: user });
       }
@@ -87,8 +88,10 @@ export default function Test(){return <UsersPage/>}`);
         } else {
           await expect(confirm).toBeEnabled();
           await confirm.click();
-          if (scenario === 'stale') {
-            await expect(dialog.getByText('สิทธิ์ของบัญชีเปลี่ยนไปแล้ว กรุณาปิดหน้าต่างและโหลดข้อมูลใหม่', { exact: true })).toBeVisible();
+          if (scenario === 'stale' || scenario === 'invalid-totp') {
+            const message = scenario === 'stale' ? 'สิทธิ์ของบัญชีเปลี่ยนไปแล้ว กรุณาปิดหน้าต่างและโหลดข้อมูลใหม่' : 'รหัส TOTP ไม่ถูกต้อง หมดอายุ หรือใช้ไปแล้ว กรุณารอรหัสใหม่จากแอป Authenticator';
+            await expect(dialog.getByText(message, { exact: true })).toBeVisible();
+            expect(new URL(page.url()).pathname).toBe(`/${routeName}`);
             await expect(dialog.getByRole('textbox', { name: /รหัส TOTP 6 หลักของผู้ดูแลระบบ/ })).toHaveValue('');
             await expect(confirm).toBeDisabled();
           } else await expect(dialog).toHaveCount(0);
@@ -96,7 +99,7 @@ export default function Test(){return <UsersPage/>}`);
         }
       }
     }
-    if (!['success', 'stale'].includes(scenario)) expect(requests).toHaveLength(0);
+    if (!['success', 'stale', 'invalid-totp'].includes(scenario)) expect(requests).toHaveLength(0);
     expect(errors).toEqual([]);
     console.log(`PASS ${scenario}`);
     await page.close();
