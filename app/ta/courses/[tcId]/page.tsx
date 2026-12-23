@@ -1,7 +1,8 @@
 "use client";
 import { use, useMemo } from "react";
 import useSWR from "swr";
-import { bahtSplitText, hoursSplitText } from "../../../lib/trackSplit";
+import TACompensationNotice, { useTACompensation } from "../../../components/TACompensationNotice";
+import { hoursSplitText } from "../../../lib/trackSplit";
 import Link from "next/link";
 import { BookOpen, Clock, Wallet, CalendarClock, ArrowRight, MapPin, AlertTriangle, CircleAlert } from "lucide-react";
 import { ApiError } from "../../../lib/api";
@@ -126,6 +127,8 @@ const STAGE_TONE: Record<TAStatus["stage"], ChipTone> = {
 export default function TACoursePage({ params }: { params: Promise<{ tcId: string }> }) {
   const { tcId } = use(params);
   const { t } = useI18n();
+  const { data: compensation, isLoading: compensationLoading, error: compensationError } = useTACompensation(tcId);
+  const claimable = compensationError || compensation?.unavailable_reason ? null : compensation?.forecast?.claimable_baht;
   const courseKey = tcId ? `/teaching-courses/${tcId}` : null;
   const { data: course, error: courseError } = useSWR<TC>(courseKey);
   const { data: scheduleAccess } = useSWR<{locked: boolean; lock_reason: string}>(course?.term_id ? `/me/schedule?term_id=${course.term_id}` : null);
@@ -194,6 +197,7 @@ export default function TACoursePage({ params }: { params: Promise<{ tcId: strin
       ) : (
         <>
           {scheduleAccess?.locked && <div className="mb-4"><Alert status="warning" title={t("การแก้ไขตารางเรียนและคำขอ TA")} description={scheduleAccess.lock_reason} /></div>}
+          <TACompensationNotice courseId={tcId} />
           {/* Hours + stage summary */}
           <div data-tour="ta-course-stats" className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <StatCard
@@ -220,9 +224,8 @@ export default function TACoursePage({ params }: { params: Promise<{ tcId: strin
               tone="warn"
             />
             <StatCard
-              label={t("ยอดเงินโดยประมาณ")}
-              value={statusLoading ? <SkelValue className="h-7 w-20" /> : `฿${(myStatus?.estimated_baht ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}`} // i18n-ignore — ฿ symbol only
-              hint={(myStatus?.estimated_baht ?? 0) > 0 ? bahtSplitText(myStatus?.estimated_baht_regular ?? 0, myStatus?.estimated_baht_special ?? 0) : undefined}
+              label={t("คาดว่าจะเบิกได้")}
+              value={compensationLoading ? <SkelValue className="h-7 w-20" /> : claimable == null ? t("ยังตรวจสอบยอดเบิกไม่ได้") : `฿${claimable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
               icon={<Wallet size={18} />}
               tone="brand"
             />

@@ -1,6 +1,7 @@
 "use client";
 import useSWR from "swr";
-import { bahtSplitText, hoursSplitText } from "../../lib/trackSplit";
+import TACompensationNotice, { useTACompensation } from "../../components/TACompensationNotice";
+import { hoursSplitText } from "../../lib/trackSplit";
 import Link from "next/link";
 import { useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -787,6 +788,8 @@ function CourseCard({
   today: string;
 }) {
   const { t, fmtDate } = useI18n();
+  const { data: compensation, isLoading: compensationLoading, error: compensationError } = useTACompensation(course.id);
+  const claimable = compensationError || compensation?.unavailable_reason ? null : compensation?.forecast?.claimable_baht;
   const badge = submission ? submissionBadge(submission, today) : null;
   return (
     <Link
@@ -825,28 +828,14 @@ function CourseCard({
         )}
       </div>
 
-      {statusLoading && (
-        <div className="mt-2 flex h-5 items-center"><SkelValue className="h-4 w-20" /></div>
-      )}
-      {status && (
-        <div className="mt-2 text-sm font-medium text-success-soft-foreground">
-          {/* An ESTIMATE from approved hours × rate. The real payout can be
-              lower (the course budget is shared out when it runs short), so
-              the figure must never read as the amount that will be paid. */}
-          <span className="mr-1 text-xs font-normal text-muted">{t("ประมาณการ")}</span>
-          ฿{status.estimated_baht.toLocaleString(undefined, { maximumFractionDigits: 0 })}{/* i18n-ignore — baht symbol */}
-          {(status.lumpsum_baht ?? 0) > 0 && (
-            <span className="ml-1.5 text-xs font-normal text-muted">
-              {t("+ เหมาจ่ายภาคพิเศษ ฿{amount}/ภาค", { amount: (status.lumpsum_baht ?? 0).toLocaleString() })}
-            </span>
-          )}
-          {status.estimated_baht_special > 0 && status.estimated_baht_regular > 0 && (
-            <span className="ml-1.5 text-xs font-normal text-muted">
-              {bahtSplitText(status.estimated_baht_regular, status.estimated_baht_special)}
-            </span>
-          )}
-        </div>
-      )}
+      <div className="mt-2 text-sm font-medium">
+        <span className="mr-1 text-xs font-normal text-muted">{t("คาดว่าจะเบิกได้")}</span>
+        {compensationLoading ? <SkelValue className="inline-block h-4 w-20" /> : claimable == null
+          ? <span className="text-xs text-muted">{t("ยังตรวจสอบยอดเบิกไม่ได้")}</span>
+          : <span>฿{claimable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}
+      </div>
+
+      <TACompensationNotice courseId={course.id} compact />
 
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--hairline)] pt-3">
         {submissionLoading ? (

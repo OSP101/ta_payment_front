@@ -1,6 +1,7 @@
 "use client";
-import { Fragment, use, useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
+import TACompensationNotice, { useTACompensation } from "../../../../components/TACompensationNotice";
 import Link from "next/link";
 import { Wand2, Send, Save, Clock, ChevronLeft, Plus, Trash2, AlertTriangle, BookOpenCheck, Pencil, Cloud, CloudOff, Check, CheckCircle2, LayoutGrid, Lock, CalendarOff, CalendarDays, ChevronRight, ArrowDown } from "lucide-react";
 import { api, type Me } from "../../../../lib/api";
@@ -162,17 +163,6 @@ function validateRow(w: WorkLog, t: TFn): string | null {
 
 // One row of GET /me/submission-periods (PendingByTA) — enough to decide
 // whether a month is still open for TA writes.
-/** Which months the budget falls short in, and how badly — see the backend's
- *  classifyMonths. unpaid = nobody paid; partial = everyone short some คาบ;
- *  track_unpaid = one whole budget pool emptied while another was paid. */
-interface Shortfall {
-  unpaid_months?: string[];
-  partial_months?: string[];
-  track_unpaid_months?: { year_month: string; zero_tracks: string[] }[];
-  dropped_baht: number;
-  over_budget: boolean;
-}
-
 /** ภาคปกติ / ภาคพิเศษ are separate budgets, so shortfalls are named by pool. */
 const TRACK_LABEL: Record<string, string> = { regular: msg("ภาคปกติ"), special: msg("ภาคพิเศษ") };
 
@@ -717,35 +707,20 @@ export default function WorklogPage({ params }: { params: Promise<{ tcId: string
   // rules — this map only lets the UI disable controls up front. Keyed by the
   // 2-digit Gregorian month ("06") taken from period.year_month, matching how
   // the backend maps work_date → period.
-  // Which months the course budget can actually pay for. Read from the same
-  // settlement the export uses, so what the TA is warned about is exactly what
-  // will be dropped — not a second guess at the same sum.
-  const { data: settlement } = useSWR<{
-    committed: Shortfall;
-    forecast: Shortfall;
-  }>(tcId ? `/teaching-courses/${tcId}/budget-settlement` : null);
-  // The forecast, so the TA hears about it while there is still a term left to
-  // change something in — not once the money is already spent.
-  const budgetForecast = settlement?.forecast;
+  // Personal month figures come from the same settlement and frozen
+  // document ledgers as the monetary warning, never the other TAs' totals.
+  const { data: compensation } = useTACompensation(tcId);
   const unpaidMonths = useMemo(
-    () => new Set(budgetForecast?.over_budget ? (budgetForecast.unpaid_months ?? []) : []),
-    [budgetForecast],
+    () => new Set((compensation?.months ?? []).filter(m => m.forecast && m.forecast.earned_baht > 0 && m.forecast.claimable_baht === 0).map(m => m.year_month)),
+    [compensation],
   );
-  // A short budget pays a month PART of its worth, so a month can be part-paid.
-  // Kept apart from unpaidMonths so the chip never tells somebody they get
-  // nothing for a month they are in fact partly paid for.
-  // Months where a WHOLE budget pool was emptied while another was paid. ภาคปกติ
-  // and ภาคพิเศษ are separate budgets, so "ได้ไม่เต็มจำนวน" can be true of the
-  // course while a TA on the empty side is paid nothing at all that month.
   const zeroedTracks = useMemo(
-    () => new Map((budgetForecast?.over_budget ? (budgetForecast.track_unpaid_months ?? []) : [])
-      .map(z => [z.year_month, z.zero_tracks] as const)),
-    [budgetForecast],
+    () => new Map((compensation?.months ?? []).filter(m => m.forecast && m.forecast.claimable_baht > 0 && (m.unpaid_tracks?.length ?? 0) > 0).map(m => [m.year_month, m.unpaid_tracks ?? []] as const)),
+    [compensation],
   );
   const partialMonths = useMemo(
-    () => new Set((budgetForecast?.over_budget ? (budgetForecast.partial_months ?? []) : [])
-      .filter(m => !zeroedTracks.has(m))),
-    [budgetForecast, zeroedTracks],
+    () => new Set((compensation?.months ?? []).filter(m => m.forecast && m.forecast.shortfall_baht > 0 && m.forecast.claimable_baht > 0 && !zeroedTracks.has(m.year_month)).map(m => m.year_month)),
+    [compensation, zeroedTracks],
   );
 
   const { data: myPeriods } = useSWR<MyPeriod[]>("/me/submission-periods");
@@ -1974,45 +1949,7 @@ export default function WorklogPage({ params }: { params: Promise<{ tcId: string
         </div>
       )}
 
-      {/* The budget ran out before the term did. Stated in months, because that
-          is the unit the documents pay in and the only form a TA can act on. */}
-      {(unpaidMonths.size > 0 || partialMonths.size > 0 || zeroedTracks.size > 0) && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-          <span>
-            {settlement?.committed?.over_budget
-              ? t("งบของวิชานี้ไม่พอจ่ายทุกเดือนแล้ว") + " "
-              : t("ถ้าอาจารย์อนุมัติครบตามที่ลงไว้ งบจะไม่พอ") + " "}
-            {partialMonths.size > 0 && (
-              <>
-                {t.rich("{months} ได้ไม่เต็มจำนวน", { months: <b>{[...partialMonths].map(m => formatMonthTH(m)).join(", ")}</b> })}
-                {(zeroedTracks.size > 0 || unpaidMonths.size > 0) ? t(" และ ") : " "}
-              </>
-            )}
-            {/* Named by pool: telling somebody on ภาคพิเศษ that ตุลาคม "ได้ไม่ครบ"
-                when their side of the budget paid nothing is the lie this
-                wording exists to stop. */}
-            {[...zeroedTracks].map(([m, tracks], i) => (
-              <Fragment key={m}>
-                {t.rich("{month} {tracks}ไม่ได้รับค่าตอบแทน", {
-                  month: <b>{formatMonthTH(m)}</b>,
-                  tracks: joinAnd(tracks.map(tr => (TRACK_LABEL[tr] ? t(TRACK_LABEL[tr]) : tr)), t),
-                })}
-                {(i < zeroedTracks.size - 1 || unpaidMonths.size > 0) ? t(" และ ") : " "}
-              </Fragment>
-            ))}
-            {unpaidMonths.size > 0 && (
-              <>{t.rich("{months} ไม่ได้รับค่าตอบแทน", { months: <b>{[...unpaidMonths].map(m => formatMonthTH(m)).join(", ")}</b> })} </>
-            )}
-            {t("ชั่วโมงบันทึกไว้ครบ แต่ส่วนที่เกินงบจะไม่ถูกนำไปเบิก")}
-            {/* Not "ใครสอนคาบไหนก่อนได้ก่อน": the budget is shared out between
-                people as money, in proportion to what each is owed, so being
-                timetabled late costs a TA nothing and nobody's คาบ is singled
-                out (settleTrack, 11/09/2026). */}
-            <br /><span className="text-red-900/75">{t("งบเป็นของทั้งวิชา ใช้ร่วมกับ TA คนอื่น ทุกคนถูกหักเป็นสัดส่วนเท่ากัน")}</span>
-          </span>
-        </div>
-      )}
+      <TACompensationNotice courseId={tcId} />
 
       {/* Rows whose deadline passed unsent.
           Stated as a settled outcome, not as a problem with a workaround: staff
