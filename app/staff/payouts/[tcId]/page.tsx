@@ -1,4 +1,5 @@
 "use client";
+import ExportFormatPicker, { exportFormatQuery, exportFormatFilename, type ExportFormat } from "../../../components/ExportFormatPicker";
 import { use, useState } from "react";
 import useSWR, { mutate } from "swr";
 import Link from "next/link";
@@ -132,17 +133,19 @@ function HistoryDialog({ tcId, onClose }: { tcId: string; onClose: () => void })
   const { t } = useI18n();
   const { data } = useSWR<ExportBatch[]>(`/exports/course/${tcId}/history`);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [formats, setFormats] = useState<ExportFormat[]>(["xlsx"]);
 
   // Re-serves the exact ZIP that export produced (ExportHandler.BatchDownload)
   // — no re-export, so it does not re-lock anything already locked.
   async function download(b: ExportBatch) {
+    if (!formats.length) return;
     setDownloading(b.id);
     try {
-      const blob = await api.get<Blob>(`/exports/batch/${b.id}/download`);
+      const blob = await api.get<Blob>(`/exports/batch/${b.id}/download?${exportFormatQuery(formats)}`);
       const url = URL.createObjectURL(blob);
       const el = document.createElement("a");
       el.href = url;
-      el.download = b.file_name || "export.zip";
+      el.download = exportFormatFilename(b.file_name || "export.zip", formats);
       el.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -161,6 +164,7 @@ function HistoryDialog({ tcId, onClose }: { tcId: string; onClose: () => void })
       size="xl"
       footer={<Button variant="ghost" onClick={onClose}>{t("ปิด")}</Button>}
     >
+      <div className="mb-4"><ExportFormatPicker value={formats} onChange={setFormats} disabled={downloading !== null} /></div>
       {!data ? (
         <SkelRows rows={4} columns={5} />
       ) : data.length === 0 ? (
@@ -207,7 +211,7 @@ function HistoryDialog({ tcId, onClose }: { tcId: string; onClose: () => void })
                     <button
                       type="button"
                       onClick={() => void download(b)}
-                      disabled={downloading !== null}
+                      disabled={downloading !== null || !formats.length}
                       className="inline-flex items-center gap-1 rounded-md border border-border px-2.5 py-1 text-xs text-ink-2 transition-colors hover:border-brand hover:text-brand disabled:opacity-40"
                     >
                       <Download size={12} />

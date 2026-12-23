@@ -1,4 +1,5 @@
 "use client";
+import ExportFormatPicker, { exportFormatQuery, type ExportFormat } from "./ExportFormatPicker";
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { Download, Lock, CheckCircle2, AlertTriangle, CalendarRange } from "lucide-react";
@@ -136,6 +137,7 @@ export function ExportPreviewBody({
   );
   const [ack, setAck] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [formats, setFormats] = useState<ExportFormat[]>(["xlsx"]);
   // Per-row reveal state for the masked national-ID / bank-account column.
   // A re-download is decided by the MONTHS, not the course-wide exportedAt
   // flag: the flag stays set after a month is sent back, and such a month is
@@ -152,11 +154,12 @@ export function ExportPreviewBody({
     // as a Thai toast instead of navigating the SPA to a raw JSON body, and so
     // onExported() fires only after the download actually succeeded (the old
     // fixed 1.5s timer revalidated before MarkCourseExported had committed).
+    if (!formats.length) return;
     setDownloading(true);
     try {
       // POST, not GET: the download locks the months, and a GET could be
       // triggered by a link on another site.
-      const res = await apiFetch(apiUrl(`/exports/course/${tcId}.zip${monthsQuery(scope)}`), {
+      const res = await apiFetch(apiUrl(`/exports/course/${tcId}.zip${monthsQuery(scope)}${scope.length ? "&" : "?"}${exportFormatQuery(formats)}`), {
         method: "POST",
         credentials: "include",
       });
@@ -195,7 +198,7 @@ export function ExportPreviewBody({
   // all three stages. Downloading rebuilds the file from live data and locks
   // whatever is newly complete, so "already exported" is not a pass: a
   // re-download while work is still moving would freeze a different document.
-  const canDownload = !!data?.can_export && (alreadyExported || ack) && !downloading;
+  const canDownload = formats.length > 0 && !!data?.can_export && (alreadyExported || ack) && !downloading;
 
   // Only the very first load (nothing cached yet, for any month scope) blocks
   // the whole panel. A later switch keeps rendering the previous data (via
@@ -392,6 +395,7 @@ export function ExportPreviewBody({
 
 
       {legacySelection && !alreadyExported && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)} />{t("ยืนยันการตรวจสอบเอกสารเดิมก่อนส่งออก")}</label>}
+      {(alreadyExported || legacySelection) && <ExportFormatPicker value={formats} onChange={setFormats} disabled={downloading} />}
       <div className="flex justify-end pt-1">
         <Button variant="primary" onClick={download} disabled={(alreadyExported || legacySelection) && !canDownload} className="shrink-0">
           <Download size={16} /> {alreadyExported ? t("ดาวน์โหลดฉบับเดิม") : legacySelection ? t("ส่งออกเอกสารตามรูปแบบเดิม") : t("ไปออกชุดเบิกรวมประจำเดือน")}

@@ -6060,5 +6060,8 @@
   "ยอดตามเอกสารที่ออกแล้ว": "Amount in the issued document",
   "คำนวณได้ {earned} บาท · เบิกได้ {paid} บาท · ส่วนที่ขาด {short} บาท": "Earned: {earned} baht \u00b7 Claimable: {paid} baht \u00b7 Shortfall: {short} baht",
   "ยอดตามเอกสารไม่ได้หมายความว่าโอนเงินแล้ว กรุณาตรวจสอบสถานะกับเจ้าหน้าที่": "An issued claim document does not confirm a bank transfer. Check payment status with staff.",
-  "ยังตรวจสอบยอดเบิกไม่ได้": "Claimable amount unavailable"
+  "ยังตรวจสอบยอดเบิกไม่ได้": "Claimable amount unavailable",
+  "รูปแบบเอกสารที่ต้องการ": "Document formats",
+  "เลือกได้ทั้งสองแบบ เอกสาร Word ใช้ข้อมูลและยอดเดียวกับ Excel และแก้ไขข้อความได้": "You can select both. Word uses the same data and amounts as Excel, with editable text.",
+  "กรุณาเลือกรูปแบบเอกสารอย่างน้อยหนึ่งแบบ": "Select at least one document format."
 }
