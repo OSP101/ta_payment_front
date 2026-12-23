@@ -1,5 +1,6 @@
 "use client";
 import DocumentPolicySection from "./DocumentPolicySection";
+import DatabaseBackupSection from "./DatabaseBackupSection";
 import useSWR, { mutate } from "swr";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -58,7 +59,7 @@ export default function SettingsPage() {
   // land on the merged calendar tab instead of a 404.
   const rawTab = tabParam ?? "";
   const normalised = rawTab === "windows" || rawTab === "periods" ? "calendar" : rawTab;
-  const activeTab = ["documents", "rate", "terms", "calendar", "curricula", "admins", "email", "mail-test", "demo-access"].includes(normalised)
+  const activeTab = ["backup", "documents", "rate", "terms", "calendar", "curricula", "admins", "email", "mail-test", "demo-access"].includes(normalised)
     ? normalised
     : "rate";
   const router = useRouter();
@@ -86,6 +87,7 @@ export default function SettingsPage() {
             <Tabs.Tab id="documents">{t("เอกสาร TA")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="email">{t("อีเมลแจ้งเตือน")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="mail-test">{t("ทดสอบอีเมล")}<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.Tab id="backup">{t("สำรองข้อมูล/กู้คืน")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="demo-access">{t("สิทธิ์ห้องทดลอง")}<Tabs.Indicator /></Tabs.Tab>
           </Tabs.List>
         </Tabs.ListContainer>
@@ -115,6 +117,7 @@ export default function SettingsPage() {
         <Tabs.Panel id="mail-test" className="pt-6">
           <MailServerTestSection />
         </Tabs.Panel>
+        <Tabs.Panel id="backup" className="pt-6"><DatabaseBackupSection /></Tabs.Panel>
         <Tabs.Panel id="demo-access" className="pt-6">
           <DemoTestersSection />
         </Tabs.Panel>

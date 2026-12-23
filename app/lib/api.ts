@@ -283,6 +283,8 @@ const REAUTH_PATHS = [
   "/me/password",
   "/me/citizen-id/reveal",
   "/staff/worklogs",
+  "/settings/backup/export",
+  "/settings/backup/restore",
 ];
 function isReauthPath(path: string): boolean {
   if (path.endsWith("/auth/heartbeat")) return false;
@@ -382,7 +384,7 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const tracked = !SILENT_PATHS.includes(path);
   if (tracked) beginRequest();
   const read = startPageRead(init.method, init.signal);
-  const timeout = requestTimeout(TIMEOUT_MS, read?.signal ?? init.signal);
+  const timeout = requestTimeout(path.startsWith("/settings/backup/") ? 80000 : TIMEOUT_MS, read?.signal ?? init.signal);
   try {
     let res: Response;
     try {
@@ -613,7 +615,7 @@ export const api = {
           // Deliberately not setting Content-Type: the browser has to generate the
           // multipart boundary. Setting it by hand also turns this into a
           // preflighted request for no benefit.
-          signal: AbortSignal.timeout(TIMEOUT_MS * 3), // uploads may be large
+          signal: AbortSignal.timeout(path.startsWith("/settings/backup/") ? 80000 : TIMEOUT_MS * 3), // uploads may be large
         });
       } catch (e) {
         if (e instanceof DOMException && e.name === "TimeoutError") {
