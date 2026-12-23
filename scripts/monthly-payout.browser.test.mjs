@@ -1,0 +1,44 @@
+import { chromium, expect } from '@playwright/test';
+import {mkdir,writeFile,rm,unlink} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import path from 'node:path';
+const port=3335,routeName=`monthly-payout-test-${process.pid}`,dir=path.resolve('app',routeName),out='/tmp/item6-browser',term='71111111-1111-1111-1111-111111111111';
+let server,browser,log='';const results=[],pause=ms=>new Promise(r=>setTimeout(r,ms));
+try{
+ await mkdir(dir);await mkdir(out,{recursive:true});
+ await writeFile(path.join(dir,'page.tsx'),`"use client";import {MonthlyPayoutPanel} from '../components/MonthlyPayoutPanel';export default function Test(){return <main className="p-4"><MonthlyPayoutPanel termId="${term}"/></main>}`);
+ server=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','--webpack','--port',String(port)],{env:{...process.env,NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe']});server.stdout.on('data',d=>log+=d);server.stderr.on('data',d=>log+=d);
+ for(let i=0;;i++){if(server.exitCode!==null||i>100)throw Error(log);try{if((await fetch(`http://localhost:${port}/${routeName}`,{signal:AbortSignal.timeout(4000)})).ok)break}catch{}await pause(500)}
+ browser=await chromium.launch({channel:'chrome'});
+ for(const viewport of [{width:1440,height:1000},{width:390,height:844}])for(const scenario of ['month-isolation','history-version','preview-error','history-error','loading','pagination','revision']){
+  const page=await browser.newPage({viewport}),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));let issued=false,failed=true,release;
+  const delayed=new Promise(r=>release=r);
+  const events=[{id:2,at:'2026-06-30T18:30:00Z',actor_name:'เจ้าหน้าที่ ข',action:'export.month',version:2,formats:'xlsx'},{id:1,at:'2026-06-29T08:00:00Z',actor_name:'เจ้าหน้าที่ ก',action:'export.month',version:1,formats:'xlsx'}];
+  await page.route('**/api/v1/**',async route=>{const request=route.request(),url=new URL(request.url()),pathname=url.pathname;
+   if(pathname.endsWith('/monthly-payout/preview')){if(scenario==='loading')await delayed;if(scenario==='preview-error'&&failed)return route.fulfill({status:500,json:{error:'test preview failure'}});const ym=url.searchParams.get('months');return route.fulfill({json:{year_month:ym,ready:ym==='2026-06',period_closed:true,reprint:issued&&ym==='2026-06',course_count:1,blockers:ym==='2026-07'?[{kind:'waiting_lecturer',course_code:'CC363001',ta_name:'ผู้ช่วยสอนกรกฎาคม',months:['กรกฎาคม 2569']}]:[]}})}
+   if(pathname.endsWith('/monthly-payout/history')){requests.push({kind:'history',month:url.searchParams.get('months'),offset:url.searchParams.get('offset')});if(scenario==='history-error'&&failed)return route.fulfill({status:500,json:{error:'test history failure'}});const ym=url.searchParams.get('months'),offset=Number(url.searchParams.get('offset'));return route.fulfill({json:{batches:ym==='2026-06'&&offset===0?[{id:'batch-v2',version:2,file_name:'June-v2.zip',course_count:1,total_baht:240,generated_by_name:'เจ้าหน้าที่ ข',generated_at:events[0].at,downloadable:true},{id:'batch-v1',version:1,file_name:'June-v1.zip',course_count:1,total_baht:200,generated_by_name:'เจ้าหน้าที่ ก',generated_at:events[1].at,downloadable:true}]:[],events:ym!=='2026-06'?[]:offset?[{...events[1],id:99,actor_name:'ประวัติเก่า'}]:events,has_more:scenario==='pagination'&&!offset}})}
+   if(pathname.endsWith('/monthly-payout.zip')||pathname.includes('/exports/monthly-payout/')){requests.push({kind:'download',method:request.method(),path:pathname,month:url.searchParams.get('months'),formats:url.searchParams.get('formats')});issued=true;events.unshift({id:3,at:'2026-07-01T08:00:00Z',actor_name:'เจ้าหน้าที่ผู้ดาวน์โหลด',action:'export.month_reprint',version:1,formats:url.searchParams.get('formats')});return route.fulfill({contentType:'application/zip',headers:{'Content-Disposition':'attachment; filename="June-v1-docx.zip"'},body:Buffer.from('PK-monthly-fixture')})}
+   let body=[];if(pathname.endsWith('/me'))body={id:'staff',roles:['staff'],first_name:'เจ้าหน้าที่',last_name:'ทดสอบ',profile_completed:true};
+   if(pathname.endsWith('/document-progress'))body={term_id:term,rounds:[{round:202606,year_month:'2026-06',round_label:'มิถุนายน 2569',period_closed:true,total_courses:1,exported_courses:issued?1:0,all_exported:issued,issued_version:scenario==='revision'?2:0,unexported_courses:[]},{round:202607,year_month:'2026-07',round_label:'กรกฎาคม 2569',period_closed:true,total_courses:1,exported_courses:0,all_exported:false,unexported_courses:[]}]};
+   return route.fulfill({json:body});
+  });
+  await page.goto(`http://localhost:${port}/${routeName}`);
+  const june=page.getByRole('button',{name:'มิถุนายน 2569',exact:true}),july=page.getByRole('button',{name:'กรกฎาคม 2569',exact:true}),issue=page.getByRole('button',{name:scenario==='revision'?'ออกฉบับแก้ไขของเดือน':'ออกชุดเบิกรวมของเดือน',exact:true});
+  await expect(june).toHaveAttribute('aria-pressed','true');
+  if(scenario==='loading'){await expect(page.getByText('กำลังตรวจความพร้อมของเดือนที่เลือก…',{exact:true})).toBeVisible();await expect(issue).toBeDisabled();release();await expect(issue).toBeEnabled()}
+  else if(scenario==='preview-error'){await expect(page.getByText('ตรวจความพร้อมของเดือนนี้ไม่สำเร็จ',{exact:true})).toBeVisible();await expect(issue).toBeDisabled();failed=false;await page.getByRole('button',{name:'ลองใหม่',exact:true}).click();await expect(issue).toBeEnabled()}
+  else if(scenario==='history-error'){await expect(page.getByText('โหลดประวัติไม่สำเร็จ',{exact:true})).toBeVisible();failed=false;await page.getByRole('button',{name:'ลองใหม่',exact:true}).click();await expect(page.getByRole('button',{name:'ดาวน์โหลดฉบับที่ 1',exact:true})).toBeVisible()}
+  else if(scenario==='month-isolation'){
+   await expect(issue).toBeEnabled();await july.click();await expect(page.getByText('ผู้ช่วยสอนกรกฎาคม',{exact:false})).toBeVisible();await expect(issue).toBeDisabled();await expect(page.getByText('เจ้าหน้าที่ ก',{exact:false})).toHaveCount(0);
+   await june.click();await expect(issue).toBeEnabled();const downloaded=page.waitForEvent('download');await issue.click();await downloaded;await expect(page.getByRole('button',{name:'ดาวน์โหลดชุดเดิม',exact:true})).toBeEnabled();await expect(june).toHaveAttribute('aria-pressed','true');expect(requests.filter(r=>r.kind==='download').map(r=>r.month)).toEqual(['2026-06']);
+  }else if(scenario==='history-version'){
+   const history=page.getByRole('region',{name:'ประวัติชุดเบิกของเดือนที่เลือก'});await expect(history).toContainText('เจ้าหน้าที่ ก');await expect(history).toContainText('เจ้าหน้าที่ ข');await expect(history).toContainText('1 ก.ค. 2569');
+   await page.getByRole('checkbox',{name:'Word (.docx)',exact:true}).check();await page.getByRole('checkbox',{name:'Excel (.xlsx)',exact:true}).uncheck();const downloaded=page.waitForEvent('download');await page.getByRole('button',{name:'ดาวน์โหลดฉบับที่ 1',exact:true}).click();const download=await downloaded;expect(download.suggestedFilename()).toBe('June-v1-docx.zip');const actual=requests.find(r=>r.kind==='download');expect(actual.path).toContain('/batch-v1/download');expect(actual.formats).toBe('docx');expect(actual.method).toBe('POST');await expect(history).toContainText('เจ้าหน้าที่ผู้ดาวน์โหลด');await expect(history).toContainText('ดาวน์โหลดชุดเบิกประจำเดือนซ้ำ');
+  }else if(scenario==='revision'){await expect(issue).toBeEnabled();await expect(page.getByText('เดือนนี้เคยออกเอกสารแล้ว การส่งออกใหม่จะเป็นฉบับแก้ไขและต้องลงนามใหม่',{exact:true})).toBeVisible()}else if(scenario==='pagination'){await page.getByRole('button',{name:'ถัดไป',exact:true}).click();await expect(page.getByText('ประวัติเก่า',{exact:false})).toBeVisible();expect(requests.at(-1).offset).toBe('50');await page.getByRole('button',{name:'ก่อนหน้า',exact:true}).click();await expect(page.getByRole('button',{name:'ดาวน์โหลดฉบับที่ 1',exact:true})).toBeVisible()}
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
+  if(['month-isolation','history-version'].includes(scenario))await page.screenshot({path:path.join(out,`${scenario}-${viewport.width}.png`),fullPage:true});
+  results.push({scenario,viewport:viewport.width,status:'passed'});console.log(`PASS ${viewport.width} ${scenario}`);await page.close();
+ }
+ await writeFile(path.join(out,'results.json'),JSON.stringify(results,null,2)+'\n');
+}catch(e){console.error(log.slice(-3500));throw e}
+finally{await browser?.close();if(server&&server.exitCode===null){const exited=new Promise(r=>server.once('exit',r));server.kill('SIGTERM');await exited}await rm(dir,{recursive:true,force:true});for(const file of [path.resolve('.next/dev/types/validator.ts'),path.resolve('.next/dev/types/app',routeName,'page.ts')])await unlink(file).catch(e=>{if(e.code!=='ENOENT')throw e})}
