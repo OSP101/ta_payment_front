@@ -1,6 +1,6 @@
 {
   "name": "ta_payment_front",
-  "version": "1.2.44",
+  "version": "1.2.45",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,6 +10,7 @@
     "test:telemetry": "node --test scripts/api-telemetry.test.mjs",
     "test:chunk-recovery": "node --test scripts/chunk-recovery.test.mjs",
     "test:users:browser": "node scripts/users-avatar.browser.test.mjs",
+    "test:user-roles:browser": "node scripts/user-roles.browser.test.mjs",
     "test:schedule-import": "node --test scripts/schedule-import.test.mjs",
     "test:schedule-import:browser": "node scripts/schedule-import.browser.test.mjs",
     "test:merge-existing:browser": "node scripts/merge-existing.browser.test.mjs",

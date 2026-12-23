@@ -1,6 +1,6 @@
 "use client";
 import TADataResetModal from "./TADataResetModal";
-import ChangeUserRolesModal from "./ChangeUserRolesModal";
+import ChangeUserRolesModal, { type RoleChangeContext } from "./ChangeUserRolesModal";
 import TotpField from "../../components/TotpField";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
@@ -1594,6 +1594,11 @@ function ResetPasswordModal({ user, onClose }: { user: User; onClose: () => void
 
 function DeactivateModal({ user, onClose }: { user: User; onClose: () => void }) {
   const { t } = useI18n();
+  const { data: me } = useSWR<Me>("/me");
+  const adminTarget = user.roles.includes("admin");
+  const { data: roleContext, error: roleError } = useSWR<RoleChangeContext>(adminTarget ? `/users/${user.id}/role-change` : null);
+  const lastAdmin = adminTarget && !!roleContext && roleContext.active_admin_count <= 1;
+  const cannotDeactivate = user.id === me?.id || (adminTarget && (!roleContext || !!roleError || lastAdmin));
   const [confirmEmail, setConfirmEmail] = useState("");
   const [showError, setShowError] = useState(false);
   const [pending, setPending] = useState(false);
@@ -1608,7 +1613,7 @@ function DeactivateModal({ user, onClose }: { user: User; onClose: () => void })
 
   async function submit() {
     setShowError(true);
-    if (emailError) return;
+    if (emailError || cannotDeactivate) return;
     setPending(true); setErr(null);
     try {
       await api.post(`/users/${user.id}/deactivate`, { confirm_email: confirmEmail });
@@ -1631,12 +1636,16 @@ function DeactivateModal({ user, onClose }: { user: User; onClose: () => void })
       size="md"
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t("ยกเลิก")}</Button>
-        <Button variant="danger" onClick={submit} disabled={pending || !!emailError}>
+        <Button variant="danger" onClick={submit} disabled={pending || !!emailError || cannotDeactivate}>
           {t("ยืนยันการปิดใช้งาน")}
         </Button>
       </>}
     >
       <div className="space-y-3">
+        {lastAdmin && <Alert status="warning" title={t("บัญชีนี้เป็นผู้ดูแลระบบที่ใช้งานอยู่คนสุดท้าย")}
+          description={t("ต้องคงผู้ดูแลระบบไว้อย่างน้อย 1 คน กรุณาเพิ่มผู้ดูแลระบบอีกคนก่อนปิดใช้งาน")} />}
+        {user.id === me?.id && <Alert status="warning" title={t("ไม่สามารถปิดใช้งานบัญชีของตนเองได้")} />}
+        {roleError && <Alert status="danger" title={t("ตรวจสอบผู้ดูแลระบบไม่สำเร็จ")} description={(roleError as Error).message} />}
         <p className="text-sm">
           {t.rich("บัญชีของ {name} จะไม่สามารถเข้าใช้งานระบบได้อีก กรุณากรอกอีเมลของผู้ใช้งานเพื่อยืนยัน", {
             name: <span className="font-medium">{user.first_name} {user.last_name}</span>,
