@@ -1,4 +1,5 @@
 "use client";
+import CourseCodePolicySection from "./CourseCodePolicySection";
 import DocumentPolicySection from "./DocumentPolicySection";
 import DatabaseBackupSection from "./DatabaseBackupSection";
 import useSWR, { mutate } from "swr";
@@ -59,7 +60,7 @@ export default function SettingsPage() {
   // land on the merged calendar tab instead of a 404.
   const rawTab = tabParam ?? "";
   const normalised = rawTab === "windows" || rawTab === "periods" ? "calendar" : rawTab;
-  const activeTab = ["backup", "documents", "rate", "terms", "calendar", "curricula", "admins", "email", "mail-test", "demo-access"].includes(normalised)
+  const activeTab = ["course-codes", "backup", "documents", "rate", "terms", "calendar", "curricula", "admins", "email", "mail-test", "demo-access"].includes(normalised)
     ? normalised
     : "rate";
   const router = useRouter();
@@ -84,6 +85,7 @@ export default function SettingsPage() {
             <Tabs.Tab id="calendar">{t("ปฏิทินเทอม")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="curricula">{t("หลักสูตร")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="admins">{t("ฝ่ายบริหาร")}<Tabs.Indicator /></Tabs.Tab>
+            <Tabs.Tab id="course-codes">{t("เงื่อนไขรหัสวิชา")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="documents">{t("เอกสาร TA")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="email">{t("อีเมลแจ้งเตือน")}<Tabs.Indicator /></Tabs.Tab>
             <Tabs.Tab id="mail-test">{t("ทดสอบอีเมล")}<Tabs.Indicator /></Tabs.Tab>
@@ -109,6 +111,9 @@ export default function SettingsPage() {
         </Tabs.Panel>
         <Tabs.Panel id="admins" className="pt-6">
           <AdminOfficersSection />
+        </Tabs.Panel>
+        <Tabs.Panel id="course-codes" className="pt-6">
+          <CourseCodePolicySection />
         </Tabs.Panel>
         <Tabs.Panel id="documents" className="pt-6"><DocumentPolicySection /></Tabs.Panel>
         <Tabs.Panel id="email" className="pt-6">

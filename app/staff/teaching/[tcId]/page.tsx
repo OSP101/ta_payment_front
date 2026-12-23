@@ -1,4 +1,7 @@
 "use client";
+import { useCourseCodePolicy } from "../../../components/useCourseCodePolicy";
+import CourseCodePolicyNotice from "../../../components/CourseCodePolicyNotice";
+import { COURSE_CODE_MAX_LENGTH } from "../../../lib/courseCodePolicy";
 import { useCurricula } from "../useCurricula";
 import { use, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
@@ -698,11 +701,6 @@ function formatExportedAt(iso: string | undefined, intl: string): string {
 /* Course identity                                                            */
 /* -------------------------------------------------------------------------- */
 
-// KKU course codes: legacy six digits ("342233"), or two capitals plus six
-// ("CP353201"). Same pattern the backend enforces — checked here only so the
-// reader is told before they press save, never instead of the server.
-const COURSE_CODE_RE = /^(?:[A-Z]{2}[0-9]{6}|[0-9]{6})$/;
-
 /**
  * Correcting a course after it is open.
  *
@@ -724,6 +722,7 @@ function CourseInfoModal({
   open, tcId, tc, onClose,
 }: { open: boolean; tcId: string; tc: TC; onClose: () => void }) {
   const { t } = useI18n();
+  const codePolicy = useCourseCodePolicy(open);
   const [code, setCode] = useState(tc.code);
   const [nameTH, setNameTH] = useState(tc.name_th);
   const [nameEN, setNameEN] = useState(tc.name_en ?? "");
@@ -754,9 +753,9 @@ function CourseInfoModal({
   }, [open, tc]);
 
   const codeUpper = code.toUpperCase().replace(/\s+/g, "");
-  const codeBad = codeUpper.length > 0 && !COURSE_CODE_RE.test(codeUpper);
+  const codeBad = codeUpper.length > 0 && !codePolicy.matches(codeUpper);
   const nameBad = nameTH.trim() === "";
-  const canSave = !codeBad && !nameBad && codeUpper !== "" && !saving;
+  const canSave = !!codePolicy.data && !codePolicy.error && !codeBad && !nameBad && codeUpper !== "" && !saving;
 
   // Clamped only below; the server owns the ceilings (credits 30, hours 60 —
   // teaching_rules.go) and answers in Thai. Clamping hours at 30 here used to
@@ -816,19 +815,21 @@ function CourseInfoModal({
         onConfirm={() => save(true)}
       />
       <div className="space-y-4">
+        <CourseCodePolicyNotice policy={codePolicy} />
         {err && <Alert status="danger" icon={<CircleAlert size={16} />} title={t("บันทึกไม่สำเร็จ")} description={err} />}
 
         <div className="grid grid-cols-2 gap-3">
           <FieldGroup
             label={tc.alt_codes?.length ? t("รหัสวิชาหลัก") : t("รหัสวิชา")}
-            hint={tc.alt_codes?.length ? t("รหัสที่รวมอยู่ด้วย: {codes}", { codes: tc.alt_codes.join(", ") }) : t("ตัวเลข 6 หลัก หรืออักษร 2 ตัวตามด้วยตัวเลข 6 หลัก")}
-            error={codeBad ? t("รูปแบบรหัสวิชาไม่ถูกต้อง เช่น CP353201 หรือ 342233") : undefined}
+            hint={tc.alt_codes?.length ? t("รหัสที่รวมอยู่ด้วย: {codes}", { codes: tc.alt_codes.join(", ") }) : t("ตัวอย่างรหัสที่รองรับ: {codes}", { codes: codePolicy.examples })}
+            error={codeBad ? t("รหัสวิชาไม่ตรงกับเงื่อนไขปัจจุบัน") : undefined}
           >
             <TextInput
               value={code}
               onChange={e => setCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
               autoComplete="off"
-              maxLength={8}
+              maxLength={COURSE_CODE_MAX_LENGTH}
+              aria-label={t("รหัสวิชา")}
             />
           </FieldGroup>
           <FieldGroup label={t("หน่วยกิต")}>

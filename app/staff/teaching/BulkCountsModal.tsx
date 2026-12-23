@@ -1,4 +1,7 @@
 "use client";
+import { useCourseCodePolicy } from "../../components/useCourseCodePolicy";
+import CourseCodePolicyNotice from "../../components/CourseCodePolicyNotice";
+import { type CourseCodeRule, courseCodeMatches, normalizeCourseCode } from "../../lib/courseCodePolicy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { mutate } from "swr";
 import { ClipboardPaste, CloudDownload, FileSpreadsheet, Save, SearchCheck, Square, CheckCircle2, CircleX, RefreshCw, AlertTriangle } from "lucide-react";
@@ -35,14 +38,14 @@ interface Result {
 }
 
 // A registrar code: optional letters (CP, SC) then six digits, spaces allowed.
-const CODE_RE = /^[A-Za-z]{0,4}\s*\d{6}$/;
+
 
 /** Tab (Excel copy), comma (CSV) or 2+ spaces separate cells. A line with no
  *  code — a header, a blank line, a total row — is skipped and counted.
  *  The two counts are read BY POSITION right after the code: dropping a cell
  *  that is not a plain number would slide the special count into the regular
  *  column, so such a line is rejected and listed instead. */
-export function parsePasted(text: string): { rows: Row[]; skipped: number; bad: string[] } {
+export function parsePasted(text: string, rules: CourseCodeRule[]): { rows: Row[]; skipped: number; bad: string[] } {
   const rows: Row[] = [];
   const bad: string[] = [];
   let skipped = 0;
@@ -50,7 +53,7 @@ export function parsePasted(text: string): { rows: Row[]; skipped: number; bad: 
     const line = raw.trim();
     if (!line) continue;
     const cells = line.split(/\t|,(?!\d{3}\b)| {2,}/).map(c => c.trim());
-    const ci = cells.findIndex(c => CODE_RE.test(c));
+    const ci = cells.findIndex(c => courseCodeMatches(normalizeCourseCode(c), rules));
     if (ci < 0) { skipped++; continue; }
     const toNum = (c: string | undefined): number | null | undefined => {
       const v = (c ?? "").replace(/,/g, "").trim();
@@ -92,6 +95,7 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
   sources: RegSourceStatus[]; sourcesChecking: boolean; sourcesError: string; onCheckSources: () => Promise<void>;
 }) {
   const { t } = useI18n();
+  const codePolicy = useCourseCodePolicy(open);
   const [tab, setTab] = useState<Tab>(REG_FETCH_ENABLED ? "reg" : "excel");
   // Each tab keeps its own data: switching to Excel never shows (or sends)
   // what REG returned, and the other way round.
@@ -114,13 +118,14 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
   // Saving reviewed REG counts is the staff member's budget acknowledgement.
   // Excel keeps its explicit checkbox; zero counts and export locks stay separate.
   const budgetConfirmed = fromReg || confirmBudget;
-  const parsed = useMemo(() => parsePasted(fromReg ? regText : text), [fromReg, regText, text]);
+  const parsed = useMemo(() => parsePasted(fromReg ? regText : text, codePolicy.data?.rules ?? []), [fromReg, regText, text, codePolicy.data]);
   const shown = applied ?? preview;
   const toUpdate = (preview ?? []).filter(r => r.status === "update").length;
   const needConfirm = (preview ?? []).filter(r => r.status === "confirm").length;
   const zeroing = (preview ?? []).filter(r => r.status === "zero").length;
 
   async function run(dryRun: boolean) {
+    if (!codePolicy.data || codePolicy.error) return;
     if (!termId || parsed.rows.length === 0) return;
     setPending(true);
     try {
@@ -178,6 +183,7 @@ export default function BulkCountsModal({ open, onClose, termId, termLabel, scop
       footer={footer}
     >
       <div className="space-y-3">
+        <CourseCodePolicyNotice policy={codePolicy} />
         {!preview && (
           <Tabs variant="secondary" selectedKey={REG_FETCH_ENABLED ? tab : "excel"} onSelectionChange={k => setTab(String(k) as Tab)}>
             <Tabs.ListContainer>

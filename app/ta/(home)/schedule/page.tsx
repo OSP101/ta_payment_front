@@ -42,17 +42,19 @@ const GRID_END = `${String(END_HR).padStart(2, "0")}:00`;
 // Course code at KKU is typically a 6–7 digit number; letters/hyphens are
 // allowed so codes like "CS101" or "322-201" also fit. Sections use plain
 // alphanumeric ids ("01", "1", "A").
-const COURSE_CODE_MAX = 16;
+const COURSE_CODE_MAX = 24;
 const COURSE_NAME_MAX = 120;
 const SEC_NO_MAX = 8;
 const NOTE_MAX = 200;
 // Per-character filters used while typing. A space fails both, so a stray
 // space — typed or pasted — is dropped rather than saved.
-const COURSE_CODE_RE = /^[A-Za-z0-9]*$/;
+const COURSE_CODE_RE = /^[A-Za-z0-9-]*$/;
 const SEC_NO_RE = /^[0-9]*$/;
 
 // Student timetables also contain GE/LI courses outside this faculty.
-const COURSE_CODE_FORMAT = /^[A-Za-z]*[0-9]{6}$/;
+// Personal timetables include courses outside the offering catalogue. Keep the
+// same safe character/length limit as the backend, without a fixed digit count.
+const COURSE_CODE_FORMAT = /^[A-Za-z0-9-]{1,24}$/;
 
 function parseHM(t: string): number { const [h, m] = t.split(":").map(Number); return h * 60 + m; }
 function inRange(t: string): boolean {
@@ -818,7 +820,7 @@ function BlockEditor({ mode, block, termId, onClose, onSave, onDelete, checkOver
       return;
     }
     if (code && !COURSE_CODE_FORMAT.test(code)) {
-      setError(t("รหัสวิชาต้องเป็นตัวเลข 6 หลัก (เช่น 322201) หรือมีตัวอักษรนำหน้าแล้วตามด้วยตัวเลข 6 หลัก (เช่น SC363001)"));
+      setError(t("รหัสวิชาต้องเป็นตัวอักษรอังกฤษ ตัวเลข หรือขีดกลาง และยาวไม่เกิน 24 ตัวอักษร"));
       return;
     }
     // "ตัวเลขตั้งแต่ 1 ขึ้นไป" — "01" is fine (it is 1), "0" and "00" are not.

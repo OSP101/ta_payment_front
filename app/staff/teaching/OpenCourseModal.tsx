@@ -1,4 +1,7 @@
 "use client";
+import { useCourseCodePolicy } from "../../components/useCourseCodePolicy";
+import CourseCodePolicyNotice from "../../components/CourseCodePolicyNotice";
+import { COURSE_CODE_MAX_LENGTH, normalizeCourseCode } from "../../lib/courseCodePolicy";
 import { useEffect, useMemo, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useRouter } from "next/navigation";
@@ -87,15 +90,7 @@ interface CurriculumRow {
   level: "undergrad" | "graduate";
 }
 
-// KKU course-code formats: legacy = 6 digits ("342233"); current = SC or CP
-// prefix + 6 digits ("CP353201", "SC363001"). Backend enforces the same rule.
-const COURSE_CODE_RE = /^(?:SC\d{6}|CP\d{6}|\d{6})$/;
-
-// Strip everything that can never be part of a course code — whitespace, Thai
-// characters, symbols — uppercase what remains, and cap at max length (2+6).
-function sanitizeCode(v: string): string {
-  return v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-}
+function sanitizeCode(v: string): string { return normalizeCourseCode(v).slice(0, COURSE_CODE_MAX_LENGTH); }
 
 // What the term's course list gives us for the duplicate-code and same-name
 // checks. lecture_hrs/lab_hrs gate the schedule editor when merging into it.
@@ -182,6 +177,7 @@ export default function OpenCourseModal({
 }) {
   const router = useRouter();
   const { t } = useI18n();
+  const codePolicy = useCourseCodePolicy(open);
   const { data: lecturerData } = useSWR<{ items: LecturerUser[] }>(
     open && pickLecturers ? "/users?role=lecturer&limit=200" : null,
   );
@@ -274,14 +270,14 @@ export default function OpenCourseModal({
   const totalSpecialStudents = specialSecNos(draft.special_sections, draft.regular_sections)
     .reduce((sum, sec) => sum + (draft.students[sec] ?? 0), 0);
 
-  // Course-code gate: format must match (legacy 6-digit or XX+6-digit) AND the
+  // Course-code gate: format must match the current shared policy AND the
   // code must not already be open in this term. codeError doubles as the
   // inline message under the field.
-  const codeValid = COURSE_CODE_RE.test(draft.code);
+  const codeValid = !codePolicy.error && codePolicy.matches(draft.code);
   const codeDuplicate = codeValid && existingCodes.has(draft.code);
   const codeError =
     draft.code === "" ? null
-    : !codeValid ? t("รูปแบบรหัสไม่ถูกต้อง ต้องเป็นตัวเลข 6 หลัก (เช่น 342233) หรือตัวอักษรพิมพ์ใหญ่ 2 ตัวตามด้วยตัวเลข 6 หลัก (เช่น CP353201)")
+    : codePolicy.data && !codeValid ? t("รหัสวิชาไม่ตรงกับเงื่อนไขปัจจุบัน")
     : codeDuplicate ? t("วิชารหัสนี้เปิดอยู่แล้วในเทอมนี้ เปิดซ้ำไม่ได้") : null;
 
   // Progressive reveal gates: each step unlocks the next only when its
@@ -386,6 +382,7 @@ export default function OpenCourseModal({
         {/* Step 1 — always visible. Manual course entry (reserve courses not in
             the imported registrar file). */}
         <StepCard n={1} title={t("ข้อมูลวิชา")} done={step1Done}>
+          <CourseCodePolicyNotice policy={codePolicy} />
           <div className="text-xs text-muted mb-3">
             {t("สำหรับวิชาที่ไม่มีในไฟล์นำเข้า กรอกรหัสและข้อมูลหน่วยกิตเอง")}
           </div>
@@ -394,13 +391,15 @@ export default function OpenCourseModal({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <FieldGroup
               label={t("รหัสวิชา")}
-              hint={codeError ? undefined : t("ตัวเลข 6 หลัก หรือ ตัวอักษรใหญ่ 2 ตัว + ตัวเลข 6 หลัก เช่น CP353201")}
+              hint={codeError ? undefined : t("ตัวอย่างรหัสที่รองรับ: {codes}", { codes: codePolicy.examples })}
               error={codeError}
             >
               <TextInput
                 value={draft.code}
                 onChange={e => setDraft(d => ({ ...d, code: sanitizeCode(e.target.value) }))}
-                placeholder="CP353201"
+                placeholder={codePolicy.data ? codePolicy.examples.split(", ")[0] : ""}
+                maxLength={COURSE_CODE_MAX_LENGTH}
+                aria-label={t("รหัสวิชา")}
                 className={"tabular" + (codeError ? " ring-1 ring-danger" : "")}
               />
             </FieldGroup>

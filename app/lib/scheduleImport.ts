@@ -22,7 +22,7 @@ export function scheduleImportErrors(blocks: Block[]): Map<string, string> {
   for (const b of blocks) {
     // These keys are translated by the review UI.
     if (!b.course_code.trim() && !b.course_name.trim()) errors.set(b.id, "โปรดระบุรหัสวิชาหรือชื่อวิชาอย่างน้อยหนึ่งอย่าง"); // i18n-ignore
-    else if (!/^[A-Za-z0-9-]{0,16}$/.test(b.course_code) || b.course_name.length > 120 || b.note.length > 200 || !/^\d{0,8}$/.test(b.sec_no)) errors.set(b.id, "รหัสวิชา กลุ่ม ชื่อวิชา หรือห้องไม่ถูกต้อง"); // i18n-ignore
+    else if (!/^[A-Za-z0-9-]{0,24}$/.test(b.course_code) || b.course_name.length > 120 || b.note.length > 200 || !/^\d{0,8}$/.test(b.sec_no)) errors.set(b.id, "รหัสวิชา กลุ่ม ชื่อวิชา หรือห้องไม่ถูกต้อง"); // i18n-ignore
     else if (!Number.isInteger(b.day_of_week) || b.day_of_week < 0 || b.day_of_week > 6 || !["", "lecture", "lab"].includes(b.kind)) errors.set(b.id, "วันหรือประเภทคาบไม่ถูกต้อง"); // i18n-ignore
     else if (![b.start_time, b.end_time].every(s => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)) || minutes(b.start_time) < 480 || minutes(b.end_time) > 1200 || minutes(b.start_time) >= minutes(b.end_time)) errors.set(b.id, "เวลาเรียนต้องอยู่ในช่วง 08:00–20:00 และสิ้นสุดหลังเวลาเริ่ม"); // i18n-ignore
   }

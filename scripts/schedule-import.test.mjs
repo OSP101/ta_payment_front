@@ -102,13 +102,17 @@ test("confirmation is mandatory and invalid edits cannot be imported", () => {
     { end_time: "21:00" },
     { day_of_week: 7 },
     { sec_no: "abc" },
-    { course_code: "x".repeat(17) },
+    { course_code: "x".repeat(25) },
     { kind: "other" },
   ])
     assert.ok(
       scheduleImportErrors([{ ...block, ...patch }]).size,
       JSON.stringify(patch),
     );
+});
+test("new course-code lengths fit personal timetable imports", () => {
+  assert.equal(scheduleImportErrors([{ ...block, course_code: "ABCDEFGH123456789012" }]).size, 0);
+  assert.ok(scheduleImportErrors([{ ...block, course_code: "X".repeat(25) }]).size);
 });
 test("overlaps and duplicate kinds are blocked; separate untyped slots are retained", () => {
   const b = { ...block, id: "b", course_code: "SC363001" };
