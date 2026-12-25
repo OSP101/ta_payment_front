@@ -106,7 +106,7 @@ export default function CoursePayoutWorkspace({ params }: { params: Promise<{ tc
       <div className="mb-3"><CourseApprovalHistory tcId={tcId} /></div>
 
       <Panel data-tour="payout-export" className="mb-3">
-        <ExportPreviewBody tcId={tcId} exportedAt={tc?.exported_at} onExported={revalidateAll} />
+        <ExportPreviewBody key={tcId} tcId={tcId} exportedAt={tc?.exported_at} onExported={revalidateAll} />
       </Panel>
 
       <div data-tour="payout-extras" className="mt-3 flex flex-wrap gap-2">
@@ -130,7 +130,7 @@ export default function CoursePayoutWorkspace({ params }: { params: Promise<{ tc
 }
 
 function HistoryDialog({ tcId, onClose }: { tcId: string; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, intl, monthName, year } = useI18n();
   const { data } = useSWR<ExportBatch[]>(`/exports/course/${tcId}/history`);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [formats, setFormats] = useState<ExportFormat[]>(["xlsx"]);
@@ -176,6 +176,7 @@ function HistoryDialog({ tcId, onClose }: { tcId: string; onClose: () => void })
               <tr>
                 <th className="px-3 py-2 text-left">{t("เวลา")}</th>
                 <th className="px-3 py-2 text-left">{t("ผู้ส่งออก")}</th>
+                <th className="px-3 py-2 text-left">{t("เดือนที่ส่งออก")}</th>
                 <th className="px-3 py-2 text-left">{t("ฉบับ")}</th>
                 <th className="px-3 py-2 text-right">{t("จำนวน TA")}</th>
                 <th className="px-3 py-2 text-right">{t("ยอดรวม")}</th>
@@ -185,8 +186,9 @@ function HistoryDialog({ tcId, onClose }: { tcId: string; onClose: () => void })
             <tbody>
               {data.map(b => (
                 <tr key={b.id} className="border-t border-hairline">
-                  <td className="px-3 py-2 tabular">{b.generated_at.slice(0, 16).replace("T", " ")}</td>
+                  <td className="px-3 py-2 tabular">{new Intl.DateTimeFormat(intl, { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "medium" }).format(new Date(b.generated_at))}</td>
                   <td className="px-3 py-2">{b.generated_by_name}</td>
+                  <td className="px-3 py-2">{b.months?.length ? b.months.map(ym => `${monthName(Number(ym.slice(5, 7)), false)} ${year(Number(ym.slice(0, 4)))}`).join(", ") : t("เอกสารเดิมทั้งภาคเรียน")}</td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap items-center gap-1">
                       {(b.version ?? 1) > 1 ? (

@@ -1,6 +1,6 @@
 {
   "name": "ta_payment_front",
-  "version": "1.2.50",
+  "version": "1.2.51",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -12,6 +12,7 @@
     "test:users:browser": "node scripts/users-avatar.browser.test.mjs",
     "test:user-roles:browser": "node scripts/user-roles.browser.test.mjs",
     "test:course-code-policy:browser": "node scripts/course-code-policy.browser.test.mjs",
+    "test:course-monthly-export:browser": "node scripts/course-monthly-export.browser.test.mjs",
     "test:monthly-payout:browser": "node scripts/monthly-payout.browser.test.mjs",
     "test:export-formats:browser": "node scripts/export-formats.browser.test.mjs",
     "test:ta-compensation:browser": "node scripts/ta-compensation.browser.test.mjs",

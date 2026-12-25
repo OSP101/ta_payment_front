@@ -99,12 +99,13 @@ export function suggestMonths(all: TermMonthStatus[], split?: FiscalSplitInfo): 
  * presets do most of the work and the chips exist for the exceptions.
  */
 export function MonthChips({
-  months, selected, onChange, single = false,
+  months, selected, onChange, single = false, disabled = false,
 }: {
   months: TermMonthStatus[];
   selected: string[];
   onChange: (next: string[]) => void;
   single?: boolean;
+  disabled?: boolean;
 }) {
   const { t } = useI18n();
   function toggle(ym: string) {
@@ -121,7 +122,7 @@ export function MonthChips({
         return (
           <Tip key={m.year_month} content={blocked ? t("ยังอนุมัติ/ส่งออกใบเบิกจ่ายไม่ครบ จึงยังออกเอกสารเดือนนี้ไม่ได้") : undefined}><button
             type="button"
-            disabled={blocked}
+            disabled={blocked || disabled}
             onClick={() => toggle(m.year_month)}
             aria-pressed={on}
             className={

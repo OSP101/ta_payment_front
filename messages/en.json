@@ -6139,5 +6139,15 @@
  "กรุณาระบุเหตุผล 3–500 ตัวอักษร": "Enter a reason of 3–500 characters.",
  "เงื่อนไขถูกเปลี่ยนจากที่อื่น กรุณาโหลดข้อมูลใหม่ก่อนบันทึก": "The rules were changed elsewhere. Reload them before saving.",
  "หน้าประวัติไม่ถูกต้อง": "Invalid history page.",
- "รหัสวิชาไม่ตรงกับเงื่อนไขปัจจุบัน กรุณาโหลดเงื่อนไขใหม่": "The code does not match the current rules. Reload the rules."
+ "รหัสวิชาไม่ตรงกับเงื่อนไขปัจจุบัน กรุณาโหลดเงื่อนไขใหม่": "The code does not match the current rules. Reload the rules.",
+  "เลือกรายวิชาก่อน แล้วเลือกเดือนที่ต้องการตรวจและส่งออกภายในวิชานั้น": "Choose a course first, then select a month to review and export within that course.",
+  "โหลดเดือนสำหรับส่งออกไม่สำเร็จ": "Could not load the export months.",
+  "ยังไม่มีเดือนสำหรับส่งออกวิชานี้": "No export months are available for this course.",
+  "ตรวจยอดของวิชาและเดือนที่เลือก แล้วส่งออกเอกสารจากหน้านี้ได้เลย": "Review the selected course and month, then export the documents here.",
+  "ยืนยันตรวจสอบยอดของวิชาและเดือนที่เลือกแล้ว": "I have reviewed the amounts for the selected course and month.",
+  "ส่งออกเอกสารของเดือนที่เลือก": "Export documents for the selected month",
+  "เดือนที่ส่งออก": "Exported months",
+  "เอกสารเดิมทั้งภาคเรียน": "Legacy whole-term document",
+  "วิชาที่ยังมีรายการรอดำเนินการ ({n})": "Courses with pending items ({n})",
+  "เปิดวิชาเพื่อตรวจสถานะและเลือกเดือนที่พร้อมส่งออก": "Open a course to check its status and select a month ready for export."
 }

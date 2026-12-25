@@ -3,12 +3,12 @@ import ExportFormatPicker, { exportFormatQuery, type ExportFormat } from "./Expo
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { Download, Lock, CheckCircle2, AlertTriangle, CalendarRange } from "lucide-react";
-import { apiFetch, apiUrl, errMessage } from "../lib/api";
+import { apiFetch, apiUrl } from "../lib/api";
 import { notify } from "../lib/notify";
 import { Button, Chip, Spinner, Tip } from "./ui";
 import { Skel, SkelRows, SkelRegion, SkelValue } from "./Skeletons";
 import {
-  MonthChips, monthLabels, monthsQuery, suggestMonths,
+  MonthChips, monthLabels, monthsQuery,
   type MonthCoverage,
 } from "./monthScope";
 import { msg, useI18n, type TFn } from "../lib/i18n/client";
@@ -46,6 +46,8 @@ export interface PreviewRow {
   profile_issue: string;
 }
 export interface ExportPreview {
+  selected_months?: string[];
+  period_closed?: boolean;
   teaching_course_id: string;
   course_code: string;
   course_name_th: string;
@@ -104,14 +106,13 @@ export function ExportPreviewBody({
   // appropriations — without a scope, re-exporting after October would bill
   // มิ.ย.–ก.ย. a second time.
   const { t } = useI18n();
-  const { data: coverage } = useSWR<MonthCoverage>(`/exports/course/${tcId}/coverage`);
+  const { data: coverage, error: coverageError, mutate: refreshCoverage } = useSWR<MonthCoverage>(`/exports/course/${tcId}/coverage`, { onError: () => {} });
   const allMonths = useMemo(() => coverage?.months ?? [], [coverage]);
   const split = coverage?.fiscal_split;
   const [picked, setPicked] = useState<string[] | null>(null);
   const suggested = useMemo(() => allMonths.length ? [allMonths.find(m => !m.issued)?.year_month ?? allMonths[0].year_month] : [], [allMonths]);
-  const months = picked ?? suggested;
-  // A term that does not straddle the boundary keeps the single whole-term
-  // document it always had, so the selector only earns its space when it does.
+  const months = (picked ?? suggested).filter(ym => allMonths.some(m => m.year_month === ym));
+  // Select one month inside the chosen course before issuing documents.
   const showPicker = allMonths.length > 0;
   const scope = months;
   // Months on the FAR side of the budget-year cut that have no claim yet —
@@ -132,8 +133,8 @@ export function ExportPreviewBody({
   // month's numbers on screen while the new ones load (isValidating below)
   // reads as "updating in place" instead.
   const { data, error, isLoading } = useSWR<ExportPreview>(
-    `/exports/course/${tcId}/preview${monthsQuery(scope)}`,
-    { keepPreviousData: true },
+    scope.length === 1 ? `/exports/course/${tcId}/preview${monthsQuery(scope)}` : null,
+    { keepPreviousData: true, onError: () => {} },
   );
   const [ack, setAck] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -144,12 +145,12 @@ export function ExportPreviewBody({
   // a new locking export (a corrected version), not a reprint.
   const archived = data?.archived ?? null;
   const alreadyExported = !!archived;
-  const legacySelection = months.length > 0 && months.every(ym => allMonths.find(m=>m.year_month===ym)?.legacy);
   const notReady = (data?.rows ?? []).filter(r => !r.profile_ready);
   const blockers = data?.blockers ?? [];
 
   async function download() {
-    if (!alreadyExported && !legacySelection) { window.location.assign("/staff/payouts"); return; }
+    if (!canDownload) return;
+    setPicked([...scope]);
     // Fetch the ZIP as a blob (not window.location) so a backend error surfaces
     // as a Thai toast instead of navigating the SPA to a raw JSON body, and so
     // onExported() fires only after the download actually succeeded (the old
@@ -198,14 +199,19 @@ export function ExportPreviewBody({
   // all three stages. Downloading rebuilds the file from live data and locks
   // whatever is newly complete, so "already exported" is not a pass: a
   // re-download while work is still moving would freeze a different document.
-  const canDownload = formats.length > 0 && !!data?.can_export && (alreadyExported || ack) && !downloading;
+  const previewErrorText = error instanceof Error ? error.message : t("ตรวจความพร้อมของเดือนนี้ไม่สำเร็จ");
+  const scopeMatches = scope.length === 1 && data?.teaching_course_id === tcId && data?.selected_months?.join(",") === scope.join(",");
+  const canDownload = scopeMatches && !isLoading && !error && !coverageError && formats.length > 0 && !!data?.can_export && (alreadyExported || ack) && !downloading;
+
+  if (coverageError) return <div role="alert" className="space-y-2 text-sm"><p>{t("โหลดเดือนสำหรับส่งออกไม่สำเร็จ")}</p><Button onClick={() => void refreshCoverage().catch(() => undefined)}>{t("ลองใหม่")}</Button></div>;
+  if (coverage && allMonths.length === 0) return <p role="status">{t("ยังไม่มีเดือนสำหรับส่งออกวิชานี้")}</p>;
 
   // Only the very first load (nothing cached yet, for any month scope) blocks
   // the whole panel. A later switch keeps rendering the previous data (via
   // keepPreviousData above) with an inline "updating" indicator instead.
   // That first load draws the panel's own shape — the four stat labels, the
   // table header, the (disabled) download button — with placeholder values.
-  if (isLoading && !data) {
+  if ((!coverage && !coverageError) || (isLoading && !data)) {
     return (
       <SkelRegion label={t("กำลังคำนวณข้อมูลเบิกจ่าย")} className="space-y-4">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -230,7 +236,7 @@ export function ExportPreviewBody({
   if (error && !data) {
     return (
       <div className="py-8 text-center text-sm text-danger-soft-foreground">
-        {t("โหลดข้อมูลไม่สำเร็จ {error}", { error: errMessage(error) })}
+        {t("โหลดข้อมูลไม่สำเร็จ {error}", { error: previewErrorText })}
       </div>
     );
   }
@@ -249,7 +255,7 @@ export function ExportPreviewBody({
       )}
       {error && (
         <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
-          {t("อัปเดตข้อมูลไม่สำเร็จ {error} ตัวเลขด้านล่างเป็นของเดือนที่เลือกไว้ก่อนหน้า", { error: errMessage(error) })}
+          {t("อัปเดตข้อมูลไม่สำเร็จ {error} ตัวเลขด้านล่างเป็นของเดือนที่เลือกไว้ก่อนหน้า", { error: previewErrorText })}
         </div>
       )}
       {showPicker && (
@@ -259,8 +265,8 @@ export function ExportPreviewBody({
               <CalendarRange size={14} /> {t("เลือกเดือนที่จะเบิก")}
             </span>
           </div>
-          <MonthChips single months={allMonths} selected={months} onChange={setPicked} />
-          <p className="mt-2 text-xs">{t("ตรวจตัวเลขรายวิชาของเดือนนี้ แล้วออกชุดเบิกรวมที่หน้าตรวจและส่งออกเอกสาร")}</p>
+          <MonthChips single disabled={downloading} months={allMonths} selected={months} onChange={next => { setAck(false); setPicked(next); }} />
+          <p className="mt-2 text-xs">{t("ตรวจยอดของวิชาและเดือนที่เลือก แล้วส่งออกเอกสารจากหน้านี้ได้เลย")}</p>
           {/* Re-issuing to correct a file is normal; billing the same month
               twice by accident is not. */}
           {months.some(ym => allMonths.find(m => m.year_month === ym)?.issued) && (
@@ -394,11 +400,12 @@ export function ExportPreviewBody({
       </div>
 
 
-      {legacySelection && !alreadyExported && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)} />{t("ยืนยันการตรวจสอบเอกสารเดิมก่อนส่งออก")}</label>}
-      {(alreadyExported || legacySelection) && <ExportFormatPicker value={formats} onChange={setFormats} disabled={downloading} />}
+      {data.period_closed === false && !alreadyExported && <p role="status" className="text-sm text-warning-soft-foreground">{t("ยังไม่สิ้นสุดกรอบส่งเวลาของเดือนที่เลือก")}</p>}
+      {!alreadyExported && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ack} disabled={downloading || !scopeMatches || isLoading || !!error} onChange={e=>setAck(e.target.checked)} />{t("ยืนยันตรวจสอบยอดของวิชาและเดือนที่เลือกแล้ว")}</label>}
+      <ExportFormatPicker value={formats} onChange={setFormats} disabled={downloading} />
       <div className="flex justify-end pt-1">
-        <Button variant="primary" onClick={download} disabled={(alreadyExported || legacySelection) && !canDownload} className="shrink-0">
-          <Download size={16} /> {alreadyExported ? t("ดาวน์โหลดฉบับเดิม") : legacySelection ? t("ส่งออกเอกสารตามรูปแบบเดิม") : t("ไปออกชุดเบิกรวมประจำเดือน")}
+        <Button variant="primary" onClick={download} disabled={!canDownload} className="shrink-0">
+          <Download size={16} /> {alreadyExported ? t("ดาวน์โหลดฉบับเดิม") : t("ส่งออกเอกสารของเดือนที่เลือก")}
         </Button>
       </div>
     </div>

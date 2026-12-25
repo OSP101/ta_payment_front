@@ -1,6 +1,5 @@
 "use client";
 import type { TermProgressOverview } from "../../components/DocumentProgressBoard";
-import { MonthlyPayoutPanel } from "../../components/MonthlyPayoutPanel";
 import { useMemo } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
@@ -191,7 +190,7 @@ export default function PayoutsPage() {
   // document with it — the exact miss this bucket was created to prevent.
   const round2 = cards.filter(c => bucketOf(c) === "round2");
   const done = cards.filter(c => bucketOf(c) === "done");
-  const waiting = cards.filter(c => bucketOf(c) === "waiting").length;
+  const waiting = cards.filter(c => bucketOf(c) === "waiting");
 
   // Every row merges both responses (buildCards), so the sections wait for the
   // pair — but only the rows do; the section chrome is drawn right away.
@@ -208,8 +207,7 @@ export default function PayoutsPage() {
         actions={termId ? <CertifierPicker termId={termId} /> : null}
       />
 
-      {termId && <div className="mb-6"><MonthlyPayoutPanel key={termId} termId={termId} /></div>}
-      {monthlyMode && <div className="mb-3"><h2 className="font-semibold">{t("ตรวจรายการรายวิชาทุกเดือน")}</h2><p className="text-xs text-muted">{t("ตรวจรายการภายในแต่ละวิชา แล้วออกชุดเบิกรวมตามเดือนที่เลือกด้านบน")}</p></div>}
+      {monthlyMode && <div className="mb-3"><h2 className="font-semibold">{t("ตรวจรายการรายวิชาทุกเดือน")}</h2><p className="text-xs text-muted">{t("เลือกรายวิชาก่อน แล้วเลือกเดือนที่ต้องการตรวจและส่งออกภายในวิชานั้น")}</p></div>}
       {loading ? (
         <div className="space-y-4">
           <Section
@@ -229,7 +227,7 @@ export default function PayoutsPage() {
             <CourseRowsSkeleton count={2} />
           </Section>
         </div>
-      ) : act.length === 0 && round2.length === 0 && done.length === 0 && noPeriods ? (
+      ) : cards.length === 0 && noPeriods ? (
         <Panel>
           <EmptyState
             icon={<CalendarX size={24} />}
@@ -242,7 +240,7 @@ export default function PayoutsPage() {
             }
           />
         </Panel>
-      ) : act.length === 0 && round2.length === 0 && done.length === 0 ? (
+      ) : cards.length === 0 ? (
         <Panel>
           <EmptyState
             icon={<ClipboardCheck size={24} />}
@@ -305,13 +303,16 @@ export default function PayoutsPage() {
             {done.map(c => <CourseRow key={c.id} card={c} split={split} onOpen={() => open(c)} muted />)}
           </Section>
 
-          {/* A footnote, not a section. These courses are real and the count is
-              worth knowing, but they hold no action and they used to lead the
-              page. */}
-          {waiting > 0 && (
-            <p className="px-1 text-xs text-muted">
-              {t("อีก {n} วิชายังไม่ถึงคิวคุณ รอ TA ลงเวลา รออาจารย์อนุมัติ หรือยังไม่ได้ออกคำสั่งแต่งตั้ง", { n: waiting })}
-            </p>
+          {waiting.length > 0 && (
+            <Section
+              icon={<CircleDashed size={14} />}
+              title={t("วิชาที่ยังมีรายการรอดำเนินการ ({n})", { n: waiting.length })}
+              hint={t("เปิดวิชาเพื่อตรวจสถานะและเลือกเดือนที่พร้อมส่งออก")}
+              empty=""
+              count={waiting.length}
+            >
+              {waiting.map(c => <CourseRow key={c.id} card={c} split={split} onOpen={() => open(c)} />)}
+            </Section>
           )}
         </div>
       )}
