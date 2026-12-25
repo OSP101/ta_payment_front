@@ -1,12 +1,13 @@
 {
   "name": "ta_payment_front",
-  "version": "1.2.51",
+  "version": "1.2.52",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "NEXT_PUBLIC_APP_VERSION=$(node -p \"require('./package.json').version\") next build",
     "start": "next start",
     "docs:media": "node scripts/docs-media-checklist.mjs",
+    "test:admin-officers:browser": "node scripts/admin-officers.browser.test.mjs",
     "test:telemetry": "node --test scripts/api-telemetry.test.mjs",
     "test:chunk-recovery": "node --test scripts/chunk-recovery.test.mjs",
     "test:users:browser": "node scripts/users-avatar.browser.test.mjs",

@@ -3005,15 +3005,13 @@ function CurriculumEditModal({
   );
 }
 
-// ตำแหน่งฝ่ายบริหารเป็นรายการคงที่ (ดูตำแหน่งเดิมในระบบ) — หน้านี้จึงไม่มีปุ่ม
-// "เพิ่ม"/"ลบ" อีกต่อไป มีแต่มอบหมาย/เปลี่ยนตัวผู้ดำรงตำแหน่งที่มีอยู่แล้ว การ
-// ถือตำแหน่งที่เปิดใช้งานอยู่คือสิ่งที่ให้สิทธิ์เข้าดูแดชบอร์ดผู้บริหารด้วย
-// (ดู userTitleToPrefix/rbac.RoleExecutive ฝั่ง backend) — จึงไม่มีช่องติ๊กแยก
-// ที่หน้าจัดการผู้ใช้อีกแล้ว
 function AdminOfficersSection() {
   const { t } = useI18n();
   const { data } = useSWR<AdminOfficer[]>("/settings/admin-officers?include_inactive=1");
   const [editing, setEditing] = useState<AdminOfficer | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [deleting, setDeleting] = useState<AdminOfficer | null>(null);
+  const [removing, setRemoving] = useState(false);
   // Turning a position OFF asks first: its holder loses the executive view and
   // drops off the signer list at once. Turning one back on stays one click.
   const [confirmOff, setConfirmOff] = useState<AdminOfficer | null>(null);
@@ -3023,6 +3021,21 @@ function AdminOfficersSection() {
     () => (data ?? []).slice().sort((a, b) => a.title.localeCompare(b.title, "th")),
     [data],
   );
+
+  async function deletePosition() {
+    if (!deleting?.id) return;
+    setRemoving(true);
+    try {
+      await api.del(`/settings/admin-officers/${deleting.id}`);
+      await mutate("/settings/admin-officers?include_inactive=1");
+      setDeleting(null);
+      toast.success(t("ลบตำแหน่งเรียบร้อยแล้ว"));
+    } catch (e) {
+      toast.danger(t("ลบตำแหน่งไม่สำเร็จ"), { description: errMessage(e) });
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   async function toggleActive(o: AdminOfficer) {
     setToggling(true);
@@ -3041,8 +3054,13 @@ function AdminOfficersSection() {
   return (
     <Panel
       title={t("ตำแหน่งฝ่ายบริหาร")}
-      description={t("ตำแหน่งเป็นรายการคงที่ (คณบดี / รองคณบดี / หัวหน้าสาขา ฯลฯ) มอบหมายอาจารย์เข้าดำรงตำแหน่งได้ที่นี่ ผู้ดำรงตำแหน่งที่เปิดใช้งานอยู่จะเห็นแดชบอร์ดผู้บริหารโดยอัตโนมัติ")}
+      description={t("เพิ่ม ลบ แก้ไขตำแหน่ง และมอบหมายอาจารย์เข้าดำรงตำแหน่งได้ที่นี่ ผู้ดำรงตำแหน่งที่เปิดใช้งานอยู่จะเห็นแดชบอร์ดผู้บริหารโดยอัตโนมัติ")}
     >
+      <div className="flex justify-end mb-3">
+        <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
+          <Plus size={14} />{t("เพิ่มตำแหน่ง")}
+        </Button>
+      </div>
       {data && rows.length === 0 ? (
         <div className="text-sm text-muted py-4">{t("ยังไม่มีข้อมูลตำแหน่งฝ่ายบริหารในระบบ")}</div>
       ) : (
@@ -3069,7 +3087,7 @@ function AdminOfficersSection() {
                 <tr key={o.id} className={!o.is_active ? "opacity-60" : ""}>
                   <td className="font-medium">{o.title}</td>
                   <td>
-                    {o.academic_prefix}{o.full_name}
+                    {o.full_name ? `${o.academic_prefix}${o.full_name}` : t("ยังไม่มีผู้ดำรงตำแหน่ง")}
                     {o.linked_email && (
                       <div className="text-xs text-muted mt-0.5">{o.linked_email}</div>
                     )}
@@ -3089,8 +3107,11 @@ function AdminOfficersSection() {
                       <Button variant="ghost" size="sm" onClick={() => setEditing(o)}>
                         <Pencil size={13} />{t("แก้ไข")}
                       </Button>
-                      <Button variant="ghost" size="sm" disabled={toggling} onClick={() => (o.is_active ? setConfirmOff(o) : toggleActive(o))}>
+                      <Button variant="ghost" size="sm" disabled={toggling || (!o.is_active && (!o.user_id || o.user_id === "00000000-0000-0000-0000-000000000000"))} onClick={() => (o.is_active ? setConfirmOff(o) : toggleActive(o))}>
                         {o.is_active ? <><PowerOff size={13} />{t("ปิด@toggle")}</> : <><Power size={13} />{t("เปิด@toggle")}</>}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => setDeleting(o)}>
+                        <Trash2 size={13} />{t("ลบ")}
                       </Button>
                     </div>
                   </td>
@@ -3103,11 +3124,24 @@ function AdminOfficersSection() {
 
       <AdminOfficerFormModal
         editing={editing}
-        onClose={() => setEditing(null)}
-        onSaved={name => {
+        adding={adding}
+        onClose={() => { setEditing(null); setAdding(false); }}
+        onSaved={() => {
           setEditing(null);
-          toast.success(t("มอบหมาย {name} เรียบร้อยแล้ว", { name }));
+          setAdding(false);
+          toast.success(t("บันทึกตำแหน่งเรียบร้อยแล้ว"));
         }}
+      />
+      <ConfirmSaveModal
+        open={deleting !== null}
+        onClose={() => { if (!removing) setDeleting(null); }}
+        onConfirm={deletePosition}
+        saving={removing}
+        variant="danger"
+        title={t("ลบตำแหน่ง {title}?", { title: deleting?.title ?? "" })}
+        description={t("ตำแหน่งนี้จะถูกลบ ผู้ดำรงตำแหน่งจะเสียสิทธิ์ผู้บริหารจากตำแหน่งนี้ หากมีเอกสารอ้างอิงอยู่ ระบบจะไม่อนุญาตให้ลบ กรุณาปิดใช้งานแทน")}
+        confirmLabel={t("ลบตำแหน่ง")}
+        confirmIcon={<Trash2 size={14} />}
       />
       <ConfirmSaveModal
         open={confirmOff !== null}
@@ -3126,19 +3160,16 @@ function AdminOfficersSection() {
   );
 }
 
-// Reassigns who holds one FIXED seat — there is no add/delete here any more
-// (see AdminOfficersSection's comment and AdminOfficerService.Upsert, which
-// now rejects a create). Only the account and the active/inactive status are
-// editable; the position name itself is the seat's own fixed identity.
 function AdminOfficerFormModal({
-  editing, onClose, onSaved,
+  editing, adding, onClose, onSaved,
 }: {
   editing: AdminOfficer | null;
+  adding: boolean;
   onClose: () => void;
-  onSaved: (name: string) => void;
+  onSaved: () => void;
 }) {
   const { t } = useI18n();
-  const open = editing !== null;
+  const open = editing !== null || adding;
   const [draft, setDraft] = useState<AdminOfficer>({
     user_id: "", academic_prefix: "", full_name: "", title: "", is_active: true,
   });
@@ -3165,18 +3196,21 @@ function AdminOfficerFormModal({
   [usersData, searching, usersError]);
   // Keep the existing holder's label separate from the search results: an old
   // non-lecturer assignment must never be injected into the selectable list.
-  const selectedUser = pickedUser ?? (editing && draft.user_id === editing.user_id ? {
+  const selectedUser = pickedUser ?? (editing && draft.user_id && draft.user_id === editing.user_id ? {
     first_name: editing.full_name, last_name: "", email: editing.linked_email,
   } : null);
 
   useEffect(() => {
-    if (!editing) return;
-    setDraft(editing);
+    if (!open) return;
+    setDraft(editing ? {
+      ...editing,
+      user_id: editing.user_id === "00000000-0000-0000-0000-000000000000" ? "" : editing.user_id,
+    } : { user_id: "", academic_prefix: "", full_name: "", title: "", is_active: false });
     setSearch("");
     setDebouncedSearch("");
     setPickedUser(null);
     setError(null);
-  }, [editing]);
+  }, [editing, open]);
 
   function pickUser(u: LinkableUser) {
     setPickedUser(u);
@@ -3190,16 +3224,16 @@ function AdminOfficerFormModal({
     }));
   }
 
-  const canSave = draft.user_id !== "";
+  const canSave = draft.title.trim() !== "" && (!draft.is_active || draft.user_id !== "");
 
   async function save() {
-    if (!canSave || !editing) return;
+    if (!canSave) return;
     setSaving(true);
     setError(null);
     try {
-      await api.post("/settings/admin-officers", { ...draft, id: editing.id });
+      await api.post("/settings/admin-officers", { ...draft, title: draft.title.trim(), user_id: draft.user_id || undefined, id: editing?.id });
       await mutate("/settings/admin-officers?include_inactive=1");
-      onSaved(draft.full_name);
+      onSaved();
     } catch (e) {
       setError((e as Error).message || t("บันทึกไม่สำเร็จ"));
     } finally {
@@ -3214,7 +3248,7 @@ function AdminOfficerFormModal({
       title={
         <span className="inline-flex items-center gap-2">
           <Pencil size={18} />
-          {editing ? t("เปลี่ยนตัวผู้ดำรงตำแหน่ง: {title}", { title: editing.title }) : ""}
+          {editing ? t("แก้ไขตำแหน่ง") : t("เพิ่มตำแหน่ง")}
         </span>
       }
       size="lg"
@@ -3228,6 +3262,10 @@ function AdminOfficerFormModal({
       }
     >
       <div className="space-y-4">
+        <FieldGroup label={t("ชื่อตำแหน่ง")} hint={t("ชื่อตำแหน่งใช้ในเอกสารและกำหนดสิทธิ์ผู้ลงนาม เช่น คณบดี รองคณบดี ผู้ช่วยคณบดี หรือหัวหน้าสาขา")}>
+          <TextInput aria-label={t("ชื่อตำแหน่ง")} value={draft.title} maxLength={255} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} />
+        </FieldGroup>
+
         <div className="flex flex-col gap-1.5">
           <Autocomplete
             selectionMode="single"
@@ -3291,7 +3329,7 @@ function AdminOfficerFormModal({
             </Autocomplete.Popover>
           </Autocomplete>
           <div className="text-xs text-muted">
-            {t("เลือกจากบัญชีผู้ใช้ที่มีอยู่ในระบบ ชื่อและคำนำหน้าจะตรงกับบัญชีเสมอ")}
+            {t("เลือกจากบัญชีผู้ใช้ที่มีอยู่ในระบบ ชื่อและคำนำหน้าจะตรงกับบัญชีเสมอ หากยังไม่มอบหมายผู้ดำรงตำแหน่ง ให้ปิดใช้งานไว้")}
           </div>
         </div>
 
@@ -3321,7 +3359,7 @@ function AdminOfficerFormModal({
             <div className="font-medium">
               {(draft.academic_prefix || "") + (draft.full_name || t("ยังไม่เลือกบัญชี"))}
             </div>
-            <div className="text-muted">{editing?.title}</div>
+            <div className="text-muted">{draft.title}</div>
           </div>
         </div>
 
