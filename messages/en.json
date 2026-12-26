@@ -6169,5 +6169,18 @@
  "รหัสตำแหน่งไม่ถูกต้อง": "Invalid position ID.",
  "เพิ่มตำแหน่งบริหาร": "Created an administrative position",
  "แก้ไขตำแหน่งบริหารและผู้ดำรงตำแหน่ง": "Updated an administrative position and its holder",
- "ลบตำแหน่งบริหาร": "Deleted an administrative position"
+ "ลบตำแหน่งบริหาร": "Deleted an administrative position",
+ "คิดตามคาบช่วยสอน เตรียมสอน ตรวจงาน และงานอื่นที่ลงเวลาจริงและผ่านอนุมัติ": "Based on actual approved teaching, preparation, grading and other duties",
+ "ปริญญาตรี ภาคปกติ {ugr} บาท/ชั่วโมง\nปริญญาตรี ภาคพิเศษ {ugs} บาท/ชั่วโมง\nบัณฑิตศึกษา ภาคปกติ {gr} บาท/ชั่วโมง\nบัณฑิตศึกษา ภาคพิเศษ เหมาจ่าย {ls} บาท/คน/วิชา/เดือน": "Undergraduate regular: {ugr} baht/hour\nUndergraduate special: {ugs} baht/hour\nGraduate regular: {gr} baht/hour\nGraduate special: {ls} baht/person/course/month",
+ "ตรี {ugr}/{ugs} · บัณฑิต {gr} บาท/ชม. · เหมาจ่าย {ls} บาท/เดือน": "Undergraduate {ugr}/{ugs} · Graduate {gr} baht/hour · Lump sum {ls} baht/month",
+ "{n} บาท/คน/วิชา/เดือน": "{n} baht/person/course/month",
+ "ประกาศ 1080/2565: ปกติ 50 บาท/ชม., พิเศษเหมาจ่าย 4,000 บาท/คน/วิชา/เดือน (ไม่เกินเพดานต่อเทอมด้านล่าง)": "Regular: 50 baht/hour; special: 4,000 baht/person/course/month, subject to the term cap below",
+ "ภาคพิเศษ (เหมาจ่าย/คน/วิชา/เดือน)": "Special (lump sum/person/course/month)",
+ "{note} ตัวเลขนี้เป็น {cap} ค่าตอบแทนจริงของผู้ช่วยสอนแต่ละคนเบิกตามชั่วโมงที่ทำจริง (ปริญญาตรี ภาคปกติ 40 บาท/ชั่วโมง · ภาคพิเศษ 50 บาท/ชั่วโมง ไม่เกิน 2,000 บาท/เดือน · บัณฑิตศึกษา ภาคปกติ 50 บาท/ชั่วโมง) หรือเหมาจ่ายรายเดือน (บัณฑิตศึกษา ภาคพิเศษไม่เกิน 4,000 บาท/คน/เดือน โดยจำกัดยอดรวมตามเพดานต่อเทอมที่ตั้งไว้) รวมทุกคนแล้วต้องไม่เกินเพดานงบนี้": "{note} This is a {cap}. Actual pay is based on hours worked (undergraduate regular: 40 baht/hour; special: 50 baht/hour, capped at 2,000 baht/month; graduate regular: 50 baht/hour), or a monthly lump sum (graduate special: up to 4,000 baht/person/month, subject to the configured term cap). Total pay must stay within this budget.",
+ "ตามแบบคำขอ TA ภาคต้น 2569: ปกติ 50 บาท/ชม., พิเศษไม่เกิน 4,000 บาท/คน/เดือน โดยใช้เพดานต่อเทอมที่ตั้งไว้ด้านล่าง": "2569 first-term TA request form: regular 50 baht/hour; special up to 4,000 baht/person/month, subject to the term cap configured below",
+ "TA บัณฑิตศึกษาใน section ภาคพิเศษ คิดเหมาจ่ายรายเดือน": "Graduate TAs in special sections receive a monthly lump sum",
+ "เหมาจ่ายรายเดือน": "Monthly lump sum",
+ "ค่าตอบแทนใช้อัตราเหมาจ่ายรายเดือน คูณจำนวนเดือนของภาคเรียนและจำกัดตามเพดานต่อเทอม จึงไม่ต้องกรอกเวลาโครงการพิเศษเพื่อคูณอัตรารายชั่วโมง": "Pay uses the monthly lump-sum rate multiplied by the term months, subject to the term cap. Special-track hours do not need to be logged for hourly pay.",
+ "หาก TA ดูแลทั้งภาคปกติและโครงการพิเศษ ให้กรอกและสร้างเวลาภาคปกติ ส่วนโครงการพิเศษแยกคิดเป็นเหมาจ่ายรายเดือนภายใต้เพดานต่อเทอม ไม่ต้องลงเวลาซ้ำเพื่อคิดเงินรายชั่วโมง": "If a TA covers both tracks, log regular-track hours. Special-track pay is a separate monthly lump sum subject to the term cap; do not duplicate hours for hourly pay.",
+ "{who} คิดค่าตอบแทนเหมาจ่าย {monthly}/คน/เดือน (ไม่คิดรายชั่วโมง) สำหรับ {months} เดือน รวมไม่เกิน {lump}/คน/เทอมตามเพดานที่ตั้งไว้ หักจากงบภาคพิเศษของวิชานี้ก่อน งบภาคพิเศษมี {cap}": "{who}: monthly lump-sum rate {monthly}/person/month (not hourly), for {months} months, up to {lump}/person/term under the configured cap. Reserved first from the course special budget of {cap}."
 }

@@ -2344,7 +2344,7 @@ export default function WorklogPage({ params }: { params: Promise<{ tcId: string
               <p className="rounded-lg border border-hairline bg-surface-secondary px-3 py-2 text-xs text-ink-2">
                 <Clock size={13} className="mr-1 inline -mt-0.5" />
                 {t.rich("คุณอยู่ในกลุ่มที่ได้ค่าตอบแทนแบบ{lumpsum} (≈ {amount}) ไม่ได้คิดตามชั่วโมงเป็นรายเดือน", {
-                  lumpsum: <b>{t("เหมาจ่ายทั้งเทอม")}</b>,
+                  lumpsum: <b>{t("เหมาจ่ายรายเดือน")}</b>,
                   amount: baht(payRate.lumpsum_baht ?? 0),
                 })}
               </p>

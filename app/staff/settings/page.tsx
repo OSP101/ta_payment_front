@@ -296,9 +296,9 @@ function PayRateSection() {
             {scheduled!.map(r => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <span className="font-medium">{t("เริ่มใช้ {date}", { date: fmtDate(r.effective_from) })}</span>
-                <Tip content={t("ปริญญาตรี ภาคปกติ {ugr} บาท/ชั่วโมง\nปริญญาตรี ภาคพิเศษ {ugs} บาท/ชั่วโมง\nบัณฑิตศึกษา ภาคปกติ {gr} บาท/ชั่วโมง\nบัณฑิตศึกษา ภาคพิเศษ เหมาจ่าย {ls} บาท/คน/วิชา/ภาค", { ugr: r.undergrad_regular, ugs: r.undergrad_special, gr: r.graduate_regular_hourly, ls: r.graduate_special_lumpsum.toLocaleString() })}>
+                <Tip content={t("ปริญญาตรี ภาคปกติ {ugr} บาท/ชั่วโมง\nปริญญาตรี ภาคพิเศษ {ugs} บาท/ชั่วโมง\nบัณฑิตศึกษา ภาคปกติ {gr} บาท/ชั่วโมง\nบัณฑิตศึกษา ภาคพิเศษ เหมาจ่าย {ls} บาท/คน/วิชา/เดือน", { ugr: r.undergrad_regular, ugs: r.undergrad_special, gr: r.graduate_regular_hourly, ls: r.graduate_special_lumpsum.toLocaleString() })}>
                   <span className="text-muted">
-                    {t("ตรี {ugr}/{ugs} · บัณฑิต {gr} บาท/ชม. · เหมาจ่าย {ls} บาท/ภาค", { ugr: r.undergrad_regular, ugs: r.undergrad_special, gr: r.graduate_regular_hourly, ls: r.graduate_special_lumpsum.toLocaleString() })}
+                    {t("ตรี {ugr}/{ugs} · บัณฑิต {gr} บาท/ชม. · เหมาจ่าย {ls} บาท/เดือน", { ugr: r.undergrad_regular, ugs: r.undergrad_special, gr: r.graduate_regular_hourly, ls: r.graduate_special_lumpsum.toLocaleString() })}
                   </span>
                 </Tip>
                 {isAdmin && (
@@ -327,7 +327,7 @@ function PayRateSection() {
             <ViewGroup title={t("อัตราค่าจ้าง บัณฑิตศึกษา (โท/เอก)")}>
               <ViewRow label={t("ภาคปกติ (คิดชั่วโมง)")} value={t("{n} บาท/ชั่วโมง", { n: data.graduate_regular_hourly ?? 50 })} />
               <ViewRow label={t("ชั่วโมงสูงสุด/วัน (บัณฑิต ปกติ)")} value={t("{n} ชั่วโมง", { n: data.grad_regular_daily_hour_cap ?? 6 })} />
-              <ViewRow label={t("ภาคพิเศษ (เหมาจ่าย)")} value={t("{n} บาท/คน/วิชา/ภาค", { n: data.graduate_special_lumpsum.toLocaleString() })} />
+              <ViewRow label={t("ภาคพิเศษ (เหมาจ่าย)")} value={t("{n} บาท/คน/วิชา/เดือน", { n: data.graduate_special_lumpsum.toLocaleString() })} />
               <ViewRow label={t("เพดานพิเศษ/เทอม (ต่อ TA × วิชา)")} value={t("{n} บาท", { n: (data.grad_special_term_cap ?? 12000).toLocaleString() })} />
             </ViewGroup>
             <ViewGroup title={t("เพดานรายวัน (ทุกคนคิดชั่วโมง)")}>
@@ -389,14 +389,14 @@ function PayRateSection() {
                onChange={v => setDraft({ ...draft, ug_special_daily_hour_cap: Number(v) })} />
           </EditGroup>
 
-          <EditGroup title={t("อัตราค่าจ้าง บัณฑิตศึกษา (โท/เอก)")} description={t("ประกาศ 1080/2565: ปกติ 50 บาท/ชม., พิเศษเหมาจ่าย 4,000 บาท/คน/วิชา/ภาค (ไม่เกินเพดานต่อเทอมด้านล่าง)")}>
+          <EditGroup title={t("อัตราค่าจ้าง บัณฑิตศึกษา (โท/เอก)")} description={t("ตามแบบคำขอ TA ภาคต้น 2569: ปกติ 50 บาท/ชม., พิเศษไม่เกิน 4,000 บาท/คน/เดือน โดยใช้เพดานต่อเทอมที่ตั้งไว้ด้านล่าง")}>
             <F label={t("ภาคปกติ (บาท/ชั่วโมง)")} type="number" min={0} value={draft.graduate_regular_hourly}
                error={rateErrors.graduate_regular_hourly}
                onChange={v => setDraft({ ...draft, graduate_regular_hourly: Number(v) })} />
             <F label={t("ชม. สูงสุด/วัน (บัณฑิต ปกติ)")} type="number" min={0} value={draft.grad_regular_daily_hour_cap}
                error={rateErrors.grad_regular_daily_hour_cap}
                onChange={v => setDraft({ ...draft, grad_regular_daily_hour_cap: Number(v) })} />
-            <F label={t("ภาคพิเศษ (เหมาจ่าย/คน/วิชา/ภาค)")} type="number" min={0} value={draft.graduate_special_lumpsum}
+            <F label={t("ภาคพิเศษ (เหมาจ่าย/คน/วิชา/เดือน)")} type="number" min={0} value={draft.graduate_special_lumpsum}
                error={rateErrors.graduate_special_lumpsum}
                onChange={v => setDraft({ ...draft, graduate_special_lumpsum: Number(v) })} />
             <F label={t("เพดานพิเศษ/เทอม (ต่อ TA × วิชา)")} type="number" min={0} value={draft.grad_special_term_cap}

@@ -1,4 +1,5 @@
 "use client";
+import { graduateSpecialReservation } from "../../../../lib/graduateCompensation";
 import { GRAD_MAX_HRS } from "../../../../lib/workloadPolicy";
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -277,7 +278,7 @@ interface CourseBudget {
   over_budget: boolean;
   /** เพดานกองภาคพิเศษของวิชา — กองที่เหมาจ่ายบัณฑิตศึกษาถูกหักออกก่อน */
   term_pay_special?: number;
-  rates?: { graduate_special_lumpsum?: number };
+  rates?: { graduate_special_lumpsum?: number; graduate_special_term_allowance?: number; term_months?: number };
 }
 
 export default function RequestPage({ params }: { params: Promise<{ tcId: string }> }) {
@@ -455,6 +456,9 @@ function BudgetForecast({ budget }: { budget: CourseBudget }) {
 
 interface GradSpecialFacts {
   names: string[];
+  monthly: number;
+  months: number;
+  remaining: number;
   lump: number;
   cap: number;
   /** Lumps already committed by earlier approved requests on this course. */
@@ -473,18 +477,18 @@ function GradSpecialAlert({ g }: { g: GradSpecialFacts }) {
       icon={<Wallet size={18} />}
       title={g.over
         ? t("TA บัณฑิตศึกษาใน section ภาคพิเศษ งบภาคพิเศษไม่พอ")
-        : t("TA บัณฑิตศึกษาใน section ภาคพิเศษ ได้เหมาจ่ายทั้งเทอม")}
+        : t("TA บัณฑิตศึกษาใน section ภาคพิเศษ คิดเหมาจ่ายรายเดือน")}
       description={
         <>
-          {t.rich("{who} จะได้ค่าตอบแทนเหมาจ่าย {lump}/คน/เทอม (ไม่คิดรายชั่วโมง) หักจากงบภาคพิเศษของวิชานี้ก่อนใคร งบภาคพิเศษมี {cap}", {
-            who: <b>{who}</b>, lump: fmt(g.lump), cap: fmt(g.cap),
+          {t.rich("{who} คิดค่าตอบแทนเหมาจ่าย {monthly}/คน/เดือน (ไม่คิดรายชั่วโมง) สำหรับ {months} เดือน รวมไม่เกิน {lump}/คน/เทอมตามเพดานที่ตั้งไว้ หักจากงบภาคพิเศษของวิชานี้ก่อน งบภาคพิเศษมี {cap}", {
+            who: <b>{who}</b>, monthly: fmt(g.monthly), months: g.months, lump: fmt(g.lump), cap: fmt(g.cap),
           })}
           {g.already > 0 && <> {t("ผูกไว้แล้ว {n} จากคำขอก่อนหน้า", { n: fmt(g.already) })}</>}
           {" "}{t("รวมเป็น {n}", { n: fmt(g.committed) })}{" "}
           {g.over ? (
             t("ส่งคำขอได้ ระบบจะเฉลี่ยงบภาคพิเศษเท่ากันตามจำนวน TA บัณฑิตศึกษา โดยยอดที่ส่งเบิกจ่ายแล้วจะคงเดิม")
           ) : (
-            t("เหลือให้ TA ปริญญาตรีใน section ภาคพิเศษเบิกรายชั่วโมง {n}", { n: fmt(g.cap - g.committed) })
+            t("เหลือให้ TA ปริญญาตรีใน section ภาคพิเศษเบิกรายชั่วโมง {n}", { n: fmt(g.remaining) })
           )}
         </>
       }
@@ -786,7 +790,7 @@ function RequestFormSection({
     tcId ? `/teaching-courses/${tcId}/budget-settlement` : null,
   );
   const gradSpecial = useMemo(() => {
-    const lump = budget?.rates?.graduate_special_lumpsum ?? 0;
+    const lump = budget?.rates?.graduate_special_term_allowance ?? 0;
     const cap = budget?.term_pay_special ?? 0;
     if (!lump) return null;
     const specialIds = new Set(secs.filter(s => s.track === "special").map(s => s.id));
@@ -800,8 +804,8 @@ function RequestFormSection({
     }
     if (names.length === 0) return null;
     const already = settlement?.forecast?.special?.committed ?? 0;
-    const committed = already + names.length * lump;
-    return { names, lump, cap, already, committed, over: committed > cap };
+    const reservation = graduateSpecialReservation(lump, names.length, already, cap);
+    return { names, lump, cap, already, monthly: budget?.rates?.graduate_special_lumpsum ?? 0, months: budget?.rates?.term_months ?? 0, ...reservation };
   }, [assignments, allTas, secs, budget, settlement, t]);
 
   // What the planner needs from the form: timetables (to see shared sittings)

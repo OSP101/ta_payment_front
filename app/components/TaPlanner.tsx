@@ -1,4 +1,5 @@
 "use client";
+import { graduateTeachingPerPeriod, graduateSpecialAllowance, graduateWeeklyPaidDuties } from "../lib/graduateCompensation";
 import { GRAD_MAX_HRS } from "../lib/workloadPolicy";
 import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
@@ -33,6 +34,8 @@ export interface PlanSection {
   num_students: number;
   lecture_hours_weekly: number;
   lab_hours_weekly: number;
+  lecture_meetings_weekly?: number;
+  lab_meetings_weekly?: number;
   lecture_periods: number;
   lab_periods: number;
   class_weeks: number;
@@ -67,6 +70,7 @@ export interface PlanFacts {
     undergrad_special: number;
     graduate_regular_hourly: number;
     graduate_special_lumpsum: number;
+    graduate_special_term_allowance?: number;
     ug_special_monthly_cap: number;
     term_months: number;
     grad_review_hour_cap: number;
@@ -181,12 +185,12 @@ function personCost(
       const w = wlOf(m.section_id);
       if (!w) continue;
       if (grad) {
-        // help_teach is a combined weekly ceiling; the generator bills one
-        // attendance hour per lecture and the full lab, bounded by it.
-        const lecDuty = Math.min(1, m.lecture_hours_weekly);
-        const total = Math.min(w.help_teach_hrs, lecDuty + m.lab_hours_weekly);
-        lecPerPeriod = Math.max(lecPerPeriod, Math.min(lecDuty, total));
-        labPerPeriod = Math.max(labPerPeriod, Math.max(0, total - lecDuty));
+        const duty = graduateTeachingPerPeriod(w.help_teach_hrs,
+          scope === "lab" ? 0 : m.lecture_hours_weekly,
+          scope === "lecture" ? 0 : m.lab_hours_weekly,
+          m.lecture_meetings_weekly ?? 1, m.lab_meetings_weekly ?? 1);
+        lecPerPeriod = Math.max(lecPerPeriod, duty.lecture);
+        labPerPeriod = Math.max(labPerPeriod, duty.lab);
       } else {
         lecPerPeriod = Math.max(lecPerPeriod, Math.min(w.attendance_hrs, m.lecture_hours_weekly));
         labPerPeriod = Math.max(labPerPeriod, Math.min(w.lab_hrs + w.lab_other_hrs, m.lab_hours_weekly));
@@ -208,7 +212,7 @@ function personCost(
     const w = wlOf(s.section_id);
     if (!w) continue;
     const weekly = grad
-      ? Math.min(w.grade_hrs, f.rates.grad_review_hour_cap)
+      ? graduateWeeklyPaidDuties(w.grade_hrs, w.prep_hrs, w.other_hrs, f.rates.grad_review_hour_cap)
       : w.check_work_hrs + w.ug_other_hrs;
     hoursByTrack[s.track === "special" ? "special" : "regular"] += weekly * s.class_weeks;
     if (s.track === "special") for (const m of s.months ?? []) addSpecialMonth(m.year_month, weekly * m.class_weeks);
@@ -219,7 +223,7 @@ function personCost(
   const r = f.rates;
   if (grad) {
     out.regular = hoursByTrack.regular * r.graduate_regular_hourly;
-    if (picked.some(p => p.track === "special")) out.lump = r.graduate_special_lumpsum;
+    if (picked.some(p => p.track === "special")) out.lump = graduateSpecialAllowance(r);
   } else {
     out.regular = hoursByTrack.regular * r.undergrad_regular;
     // ประกาศ: "50 ฿/ชม. หรือ 2,000 ฿/เดือน" — the cap bites month by month, so a
@@ -282,7 +286,7 @@ const DUTY_STANDARD = 1;
  */
 function templateWorkload(level: "undergrad" | "master", s: PlanSection, t: Template, scope: Scope, noReview = false): PlanWorkload {
   const w = emptyWorkload();
-  const lec = scope === "lab" ? 0 : (t.fullLecture ? s.lecture_hours_weekly : Math.min(1, s.lecture_hours_weekly));
+  const lec = scope === "lab" ? 0 : (level === "master" || t.fullLecture ? s.lecture_hours_weekly : Math.min(1, s.lecture_hours_weekly));
   const lab = scope === "lecture" ? 0 : s.lab_hours_weekly;
   const review = noReview ? 0 : t.reviewHrs;
   if (level === "undergrad") {
@@ -888,7 +892,7 @@ function buildModel(f: PlanFacts, groups: Map<string, number>, scope: Scope, dra
       : [
           { label: t("ช่วยสอน (บรรยาย + แลบ)"), hrs: mx(w => w.help_teach_hrs) },
           { label: t("ตรวจงาน"), hrs: mx(w => w.grade_hrs) },
-          { label: t("เตรียมการสอน (ไม่คิดเงิน)"), hrs: mx(w => w.prep_hrs) },
+          { label: t("เตรียมการสอน"), hrs: mx(w => w.prep_hrs) },
         ];
     return rows.filter(r => r.hrs > 0);
   };
@@ -1041,7 +1045,7 @@ function buildModel(f: PlanFacts, groups: Map<string, number>, scope: Scope, dra
         t("งบภาคพิเศษที่เหลือ {free} ไม่พอสำหรับ TA ป.ตรี 1 คนที่ภาระงานมาตรฐาน (≈ {cost}) ต้องจำกัดชั่วโมงฝั่งพิเศษไม่เกิน ≈ {hrs} ชม./สัปดาห์ หรือคาดว่าเบิกได้ไม่ครบ", { free: baht(special.free), cost: baht(ugSpecialOnly.cost.special), hrs: hrs1(maxHrsWeek) }),
       );
     }
-    if (f.rates.graduate_special_lumpsum > special.free) {
+    if (graduateSpecialAllowance(f.rates) > special.free) {
       advice.push(t("ส่งคำขอ TA บัณฑิตศึกษาได้แม้งบไม่พอ ระบบจะเฉลี่ยงบภาคพิเศษเท่ากันตามจำนวน TA โดยยอดที่ส่งเบิกจ่ายแล้วจะคงเดิม"));
     }
   }
@@ -1072,7 +1076,7 @@ function buildModel(f: PlanFacts, groups: Map<string, number>, scope: Scope, dra
   const existingLumpPeople = f.existing.filter(p => p.tracks.includes("special") && (p.level === "master" || p.level === "phd"));
   const draftLumpPeople = people.filter(p => p.cost.lump > 0);
   const lumpCount = existingLumpPeople.length + draftLumpPeople.length;
-  const equalLump = lumpCount > 0 ? Math.min(f.rates.graduate_special_lumpsum, Math.floor(special.cap * 100 / lumpCount) / 100) : 0;
+  const equalLump = lumpCount > 0 ? Math.min(graduateSpecialAllowance(f.rates), Math.floor(special.cap * 100 / lumpCount) / 100) : 0;
   const fundedLumps = lumpCount * equalLump;
   const spFree = Math.max(0, special.cap - fundedLumps);
   const spHourly = people.reduce((s, p) => s + p.cost.special, 0) + f.tracks.special.existing_baht;
@@ -1190,9 +1194,8 @@ function ManualCalculator({ f, regular, special, hasSpecial, scope, groups }: {
     }
     return best || 5;
   })();
-  // A graduate's up to 20 h/week includes preparation, which is not billed: only
-  // class time plus ≤ 2 h grading is — the same ceiling the plan uses.
-  const gradBillable = typical;
+  // Declared preparation and other duties are also hourly work when approved.
+  const gradBillable = GRAD_MAX_HRS;
   const seed = (pool: Pool): ManualPoolInput => ({
     students: pool.students, ugCount: 0, ugHrs: typical, gradCount: 0, gradHrs: Math.min(typical, GRAD_MAX_HRS),
   });
@@ -1213,10 +1216,10 @@ function ManualCalculator({ f, regular, special, hasSpecial, scope, groups }: {
     const ugMonthRaw = inp.ugHrs * perMonthWeeks * ugHourly;
     const ugMonth = track === "special" && r.ug_special_monthly_cap > 0 ? Math.min(ugMonthRaw, r.ug_special_monthly_cap) : ugMonthRaw;
     const ugEach = ugMonth * months;
-    // บัณฑิต: hourly on regular, only ≤2 h of grading beyond class counts; flat lump on special.
+    // บัณฑิต: hourly approved duties on regular; monthly allowance on special.
     const gradEach = track === "regular"
       ? Math.min(inp.gradHrs, gradBillable) * weeks * r.graduate_regular_hourly
-      : r.graduate_special_lumpsum;
+      : graduateSpecialAllowance(r);
     const total = inp.ugCount * ugEach + inp.gradCount * gradEach;
     return { cap, free, ugEach, gradEach, total, left: free - total, ugCapped: track === "special" && ugMonthRaw > ugMonth };
   };
@@ -1233,7 +1236,7 @@ function ManualCalculator({ f, regular, special, hasSpecial, scope, groups }: {
         <ManualPoolCard label={t("ภาคปกติ")} tone="brand" inp={reg} onChange={setReg} res={R} months={months} rateNote={t("ป.ตรี {ug}/ชม. · บัณฑิต {grad}/ชม. (ไม่เกิน 20 ชม./สัปดาห์)", { ug: baht(f.rates.undergrad_regular), grad: baht(f.rates.graduate_regular_hourly) })} gradHrsEditable />
         {hasSpecial && (
           <ManualPoolCard label={t("ภาคพิเศษ")} tone="warn" inp={spc} onChange={setSpc} res={S} months={months}
-            rateNote={t("ป.ตรี {ug}/ชม. ไม่เกิน {cap}/เดือน · บัณฑิต เหมาจ่าย {lump}/คน/เทอม", { ug: baht(f.rates.undergrad_special), cap: baht(f.rates.ug_special_monthly_cap), lump: baht(f.rates.graduate_special_lumpsum) })} />
+            rateNote={t("ป.ตรี {ug}/ชม. ไม่เกิน {cap}/เดือน · บัณฑิต เหมาจ่าย {lump}/คน/เทอม", { ug: baht(f.rates.undergrad_special), cap: baht(f.rates.ug_special_monthly_cap), lump: baht(graduateSpecialAllowance(f.rates)) })} />
         )}
       </div>
     </div>
@@ -1289,7 +1292,7 @@ function ManualPoolCard({ label, tone, inp, onChange, res, months, rateNote, gra
         <span />
         <div className="col-span-2 text-[11px] text-muted">
           {t("คนละ ≈ {term}/เทอม (≈ {month}/เดือน)", { term: baht(res.gradEach), month: baht(res.gradEach / months) })}
-          {" · "}{gradHrsEditable ? t("คิดเงินเฉพาะคาบสอน + ตรวจงาน ≤ 2 ชม. ส่วนเตรียมสอนไม่คิด") : t("เหมาจ่าย ไม่ขึ้นกับชั่วโมง")}
+          {" · "}{gradHrsEditable ? t("คิดตามคาบช่วยสอน เตรียมสอน ตรวจงาน และงานอื่นที่ลงเวลาจริงและผ่านอนุมัติ") : t("เหมาจ่าย ไม่ขึ้นกับชั่วโมง")}
         </div>
       </div>
       <div className="mt-3 space-y-0.5 border-t border-hairline pt-2 text-xs">
