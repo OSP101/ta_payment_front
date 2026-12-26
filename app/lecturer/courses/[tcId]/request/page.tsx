@@ -1,6 +1,6 @@
 "use client";
 import { graduateSpecialReservation } from "../../../../lib/graduateCompensation";
-import { GRAD_MAX_HRS } from "../../../../lib/workloadPolicy";
+import { GRAD_MAX_HRS, GRAD_SPECIAL_MIN_HRS } from "../../../../lib/workloadPolicy";
 import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR, { mutate } from "swr";
@@ -483,10 +483,11 @@ function GradSpecialAlert({ g }: { g: GradSpecialFacts }) {
           {t.rich("{who} คิดค่าตอบแทนเหมาจ่าย {monthly}/คน/เดือน (ไม่คิดรายชั่วโมง) สำหรับ {months} เดือน รวมไม่เกิน {lump}/คน/เทอมตามเพดานที่ตั้งไว้ หักจากงบภาคพิเศษของวิชานี้ก่อน งบภาคพิเศษมี {cap}", {
             who: <b>{who}</b>, monthly: fmt(g.monthly), months: g.months, lump: fmt(g.lump), cap: fmt(g.cap),
           })}
+          {" "}{t("สิทธิ์เหมาจ่ายรายเดือนต้องมีภาระงานภาคพิเศษรวมอย่างน้อย 10 ชั่วโมง/สัปดาห์ และรวมทุกภาคไม่เกิน 20 ชั่วโมง/สัปดาห์")}
           {g.already > 0 && <> {t("ผูกไว้แล้ว {n} จากคำขอก่อนหน้า", { n: fmt(g.already) })}</>}
           {" "}{t("รวมเป็น {n}", { n: fmt(g.committed) })}{" "}
           {g.over ? (
-            t("ส่งคำขอได้ ระบบจะเฉลี่ยงบภาคพิเศษเท่ากันตามจำนวน TA บัณฑิตศึกษา โดยยอดที่ส่งเบิกจ่ายแล้วจะคงเดิม")
+            t("เมื่อภาระงานผ่านเกณฑ์ สามารถส่งคำขอได้ ระบบจะเฉลี่ยงบภาคพิเศษเท่ากันตามจำนวน TA บัณฑิตศึกษา โดยยอดที่ส่งเบิกจ่ายแล้วจะคงเดิม")
           ) : (
             t("เหลือให้ TA ปริญญาตรีใน section ภาคพิเศษเบิกรายชั่วโมง {n}", { n: fmt(g.remaining) })
           )}
@@ -689,11 +690,11 @@ function RequestFormSection({
   const firstSectionId = course?.sections?.[0]?.id ?? "";
 
   const taChosen = assignments.length > 0 && assignments.every(a => a.ta_id);
-  // Grad TAs must stay at or below 20 hr/week (regulation for บัณฑิตศึกษา);
+  // Graduate special-track declarations need ten hours; all tracks remain at most twenty.
   // undergrad still needs a positive total.
   const weeklyCapFor = useCallback((a: Assignment) => {
     // บัณฑิตศึกษา: เพดานรายวันไม่เกี่ยวกับการส่งคำขอ (ย้ายไปคุมที่ฟังก์ชันลงเวลา
-    // งานแทนแล้ว) — ตอนส่งคำขอคุมแค่ ไม่เกิน 20 ชม./สัปดาห์ ผ่าน GRAD_MAX_HRS
+    // งานแทนแล้ว) — เกณฑ์ส่งคำขอตรวจรวมไม่เกิน 20 และภาคพิเศษอย่างน้อย 10 แยกต่างหาก
     if (a.level === "master" || a.level === "phd") return Infinity;
     const tracks = (course?.sections ?? [])
       .filter(s => a.section_ids.includes(s.id))
@@ -750,7 +751,7 @@ function RequestFormSection({
   const workloadOk = assignments.length > 0 && sectionCapsOk && assignments.every(a => {
     const t = sumWorkload(a, secs);
     if (payableWorkload(a, secs) > weeklyCapFor(a)) return false; // ลงบันทึกเวลาจริงไม่ได้ตามเพดาน ชม./วัน
-    if (a.level === "master" || a.level === "phd") return t <= GRAD_MAX_HRS;
+    if (a.level === "master" || a.level === "phd") return t <= GRAD_MAX_HRS && !specialWorkload(a, secs).belowMinimum;
     return t > 0;
   });
   const sectionChosen = assignments.length > 0 && assignments.every(a => a.section_ids.length > 0);
@@ -764,6 +765,8 @@ function RequestFormSection({
     : selectedPending ? t("กำลังโหลดข้อมูล TA ที่เลือกไว้")
     : !taChosen ? t("ยังไม่ได้เลือก TA ให้ครบทุกแถว")
     : !sectionChosen ? t("ยังไม่ได้เลือก section ให้ครบทุกคน")
+    : assignments.some(a => specialWorkload(a, secs).belowMinimum)
+      ? t("ภาคพิเศษต้องรวมอย่างน้อย 10 ชม./สัปดาห์สำหรับเหมาจ่ายรายเดือน")
     : t("ภาระงานยังไม่ครบตามระเบียบ");
 
   // TAs on this form who have not filed a timetable yet. Submitting is still
@@ -1659,6 +1662,14 @@ function sumWorkload(a: Assignment, sections: Section[]): number {
   return a.section_ids.reduce((total, sid) => total + sectionHours(workloadOf(a, sid), a.level), 0);
 }
 
+/** The special allowance floor sums declarations only on special sections. */
+function specialWorkload(a: Assignment, sections: Section[]) {
+  const ids = a.section_ids.filter(sid => sections.some(s => s.id === sid && s.track === "special"));
+  const hours = ids.reduce((sum, sid) => sum + sectionHours(workloadOf(a, sid), a.level), 0);
+  const applies = (a.level === "master" || a.level === "phd") && ids.length > 0;
+  return { applies, hours, belowMinimum: applies && hours < GRAD_SPECIAL_MIN_HRS - 0.001 };
+}
+
 /** Feasibility of real logged time still counts a shared sitting once. */
 function payableWorkload(a: Assignment, sections: Section[]): number {
   const groups = cotaughtGroups(sections, a.section_ids);
@@ -1890,18 +1901,8 @@ function AssignmentBlock({
                           // mirrored from the backend's
                           // validateGradWorkloadCaps).
                           //
-                          // Decided with the office (2026-09-11, revised same
-                          // day after seeing the live form block submission
-                          // below the 10h floor): grad TAs only get ONE
-                          // billable/loggable worklog duty — ตรวจการบ้าน,
-                          // ≤2h/week, same as undergrad's simplicity. But
-                          // เตรียมการสอน/อื่นๆ (prep_hrs/other_hrs) stay on
-                          // THIS form to describe additional workload
-                          // within the 20h graduate-school ceiling. They are
-                          // administrative only from here on: never turned
-                          // into a worklog duty card or a payable hour (see
-                          // AllowOther/WeeklyCapOther in authz.go, hardcoded
-                          // false/0 for grad regardless of these values).
+                          // Special-track monthly eligibility additionally requires
+                          // ten declared hours across this TA's special sections.
                           const remaining = Math.max(0, GRAD_MAX_HRS - total);
                           const cap = (v: number) => v + remaining;
                           return (
@@ -1960,17 +1961,24 @@ function AssignmentBlock({
             ? t("คำขอเดิมใช้กฎเดิม: ชั่วโมงของ Sec ที่สอนพร้อมกันนับครั้งเดียวในการตรวจภาระงาน")
             : t("ชั่วโมงรวมสำหรับตรวจเกณฑ์ภาระงานจะบวกทุก Sec ตามที่กรอก ส่วนค่าตอบแทนของคาบที่สอนพร้อมกันนับเพียงครั้งเดียว เพราะเป็นการทำงานในช่วงเวลาเดียวกัน")}
         </p>
+        {specialWorkload(a, sections).applies && <p data-testid="graduate-special-hours" className="text-sm text-ink-2 my-2">
+          {t("เหมาจ่าย 4,000 บาท/คน/เดือน: รวมภาระงานเฉพาะภาคพิเศษทุก Section ของ TA คนนี้ในวิชานี้อย่างน้อย 10 ชั่วโมง/สัปดาห์ โดยภาระงานรวมทุกภาคต้องไม่เกิน 20 ชั่วโมง/สัปดาห์")}
+          {" "}{t("ภาคพิเศษรวม {h} ชม./สัปดาห์", { h: specialWorkload(a, sections).hours.toFixed(2) })}
+        </p>}
         {(() => {
           const gradOver = isGrad && total > GRAD_MAX_HRS;
           // เกินเพดานรายวันตามประกาศ → ลงบันทึกเวลาจริงไม่ได้ ต้องบล็อก
           const overDaily = payableWorkload(a, sections) > weeklyCap;
-          const bad = gradOver || overDaily || (!isGrad && total === 0);
+          const special = specialWorkload(a, sections);
+          const bad = gradOver || overDaily || special.belowMinimum || (!isGrad && total === 0);
           const msg = overDaily
             ? t("เกิน {weekly} ชม./สัปดาห์ ที่ลงบันทึกเวลาได้จริง (เพดาน {daily} ชม./วัน ตามประกาศ × {days} วันทำการ)", {
               weekly: weeklyCap.toFixed(0), daily: (weeklyCap / WORKING_DAYS_PER_WEEK).toFixed(0), days: WORKING_DAYS_PER_WEEK,
             })
             : gradOver
             ? t("เกินขีดจำกัด {n} ชม./สัปดาห์", { n: GRAD_MAX_HRS })
+            : special.belowMinimum
+            ? t("ภาคพิเศษรวม {h} ชม./สัปดาห์ ยังไม่ถึงขั้นต่ำ 10 ชม./สัปดาห์สำหรับเหมาจ่ายรายเดือน", { h: special.hours.toFixed(2) })
             : !isGrad && total === 0
             ? t("ยังไม่ได้ระบุภาระงาน")
             : isGrad
