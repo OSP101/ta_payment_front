@@ -1,4 +1,5 @@
 "use client";
+import { SUPPORT_CHAT_URL } from "../../lib/support-contact";
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import Link from "next/link";
@@ -18,7 +19,7 @@ function useDebounced(value:string){const [result,setResult]=useState(value);use
 
 export default function SupportKnowledgeWorkspace({mode="public",articleId}:{mode?:Mode;articleId?:string}){
  const {t}=useI18n();const s=useSupport();
- return <main className={styles.workspace}><SupportHeader/><div className={styles.knowledgeShell}><div className={styles.knowledgeNav}><Link href="/support"><ArrowLeft size={16}/>{t("กลับไปแชต")}</Link><Link aria-current={mode==="public"?"page":undefined} href="/support/knowledge">{t("วิธีแก้ปัญหา")}</Link>{s.meta?.desk&&<><Link aria-current={mode==="desk"?"page":undefined} href="/support/runbooks">{t("คู่มือเจ้าหน้าที่")}</Link><Link aria-current={mode==="manage"?"page":undefined} href="/support/knowledge?manage=1">{t("จัดการบทความ")}</Link></>}</div><KnowledgeBrowser mode={mode} articleId={articleId}/></div></main>;
+ return <main className={styles.workspace}><SupportHeader/><div className={styles.knowledgeShell}><div className={styles.knowledgeNav}><Link href={SUPPORT_CHAT_URL} target="_blank" rel="noopener noreferrer"><ArrowLeft size={16}/>{t("กลับไปแชต")}</Link><Link aria-current={mode==="public"?"page":undefined} href="/support/knowledge">{t("วิธีแก้ปัญหา")}</Link>{s.meta?.desk&&<><Link aria-current={mode==="desk"?"page":undefined} href="/support/runbooks">{t("คู่มือเจ้าหน้าที่")}</Link><Link aria-current={mode==="manage"?"page":undefined} href="/support/knowledge?manage=1">{t("จัดการบทความ")}</Link></>}</div><KnowledgeBrowser mode={mode} articleId={articleId}/></div></main>;
 }
 
 export function KnowledgeBrowser({mode="public",articleId,onChoose}:{mode?:Mode;articleId?:string;onChoose?:(a:Advice)=>void}){
@@ -58,7 +59,7 @@ export function KnowledgeBrowser({mode="public",articleId,onChoose}:{mode?:Mode;
      {onChoose&&<button className={styles.primary} onClick={()=>onChoose(asAdvice(detail.data!))}><Check size={17}/>{t("แนบคำแนะนำนี้ในแชต")}</button>}
      {mode==="manage"&&<p className={styles.knowledgeHint}>{t("ฉบับร่างยังไม่เปลี่ยนคำตอบที่เผยแพร่อยู่ การ์ดในแชตเก็บฉบับที่ส่งไว้")}</p>}
     </>}
-   </>:<div className={styles.welcome}><BookOpen size={36}/><h2>{t("หาคำตอบ แล้วคุยต่อได้ทันที")}</h2><p>{t("เลือกบทความเพื่อดูขั้นตอนและหน้าที่ต้องไปทำ หากยังแก้ไม่ได้ให้กลับไปคุยในแชต")}</p><Link className={styles.primary} href="/support">{t("กลับไปแชต")}</Link></div>}
+   </>:<div className={styles.welcome}><BookOpen size={36}/><h2>{t("หาคำตอบ แล้วคุยต่อได้ทันที")}</h2><p>{t("เลือกบทความเพื่อดูขั้นตอนและหน้าที่ต้องไปทำ หากยังแก้ไม่ได้ให้กลับไปคุยในแชต")}</p><Link className={styles.primary} href={SUPPORT_CHAT_URL} target="_blank" rel="noopener noreferrer">{t("กลับไปแชต")}</Link></div>}
   </section>
  </div>;
 }

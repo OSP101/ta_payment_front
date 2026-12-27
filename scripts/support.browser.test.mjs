@@ -109,14 +109,14 @@ try {
  }else{
  const hostPage = ta.page;
  await hostPage.goto(`${origin}/docs/ta`,{waitUntil:"domcontentloaded"});
- const opened = ta.context.waitForEvent('page');
- const initialInbox = ta.context.waitForEvent('response', {predicate: response => new URL(response.url()).pathname === '/api/v1/support/tickets'});
- await hostPage.getByRole('link', {name:'เปิดศูนย์ช่วยเหลือในแท็บใหม่',exact:true}).click();
- ta.page = await opened;
+ const helpLink = hostPage.getByRole('link', {name:'เปิดศูนย์ช่วยเหลือในแท็บใหม่',exact:true});
+ await expect(helpLink).toHaveAttribute('href', 'https://mail.google.com/mail/u/0/#chat/dm/o0TZFKAAAAE');
+ await expect(helpLink).toHaveAttribute('target', '_blank');
+ await expect(helpLink).toHaveAttribute('rel', 'noopener noreferrer');
+ // Legacy cases remain accessible directly for existing reports and requests.
+ ta.page = await ta.context.newPage();
  ta.page.on('pageerror', error => errors.push(error.message));
- await (await initialInbox).finished();
- await expect(ta.page.getByText('กำลังโหลดเรื่อง…', {exact:true})).toHaveCount(0,{timeout:30000});
- await expect(ta.page).toHaveURL(/\/support\?from=/, {timeout:60000});
+ await ta.page.goto(`${origin}/support`, {waitUntil:'domcontentloaded'});
  await expect(hostPage).toHaveURL(`${origin}/docs/ta`);
  await expect(ta.page.getByRole('heading', { name: 'ศูนย์ช่วยเหลือ', exact: true })).toBeVisible({ timeout: 90000 });
  await expect(ta.page.getByRole('textbox', { name: 'ค้นหาเรื่อง', exact: true })).toBeVisible();

@@ -1,4 +1,5 @@
 "use client";
+import { SUPPORT_CHAT_URL } from "../lib/support-contact";
 import FooterCredit from "./FooterCredit";
 import Link from "next/link";
 import Image from "next/image";
@@ -175,7 +176,7 @@ export default function Shell({
   // Role shells hand over Thai labels (marked with msg()); translated once
   // here so every row, tooltip and the tab title below see the reader's
   // language.
-  const nav = useMemo(() => navKeys.concat({ title: msg("ช่วยเหลือ"), items: [{ label: msg("ศูนย์ช่วยเหลือ"), href: "/support", icon: MessageCircle, external: true }] }).map(s => ({
+  const nav = useMemo(() => navKeys.concat({ title: msg("ช่วยเหลือ"), items: [{ label: msg("ศูนย์ช่วยเหลือ"), href: SUPPORT_CHAT_URL, icon: MessageCircle, external: true }] }).map(s => ({
     ...s,
     title: s.title && t(s.title),
     items: s.items.map(i => ({
