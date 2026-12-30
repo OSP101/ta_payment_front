@@ -5,6 +5,7 @@ import { CalendarClock, AlertTriangle, ChevronDown, ChevronRight } from "lucide-
 import { type Me } from "../../../lib/api";
 import { PageHeader, Panel, Chip, type ChipTone } from "../../../components/ui";
 import { Skel, SkelRegion, SkelRows, SkelValue } from "../../../components/Skeletons";
+import { WorklogStatusSummary } from "../../../components/WorklogStatusSummary";
 import { useI18n, type TFn } from "../../../lib/i18n/client";
 
 import {
@@ -45,10 +46,9 @@ type Group = { period_id: string; label: string; starts_on: string; due_date: st
 // step: after the lecturer approves every row, staff export (lock) then send to
 // finance.
 function statusBadge(r: PendingRow, today: string, t: TFn): { label: string; tone: ChipTone } {
-  // Final from the TA's side — ส่งการเงิน has no staff step by design, so
-  // "รอส่งการเงิน" was a wait that never ended.
-  if (r.status === "exported")     return { label: t("เจ้าหน้าที่ส่งเอกสารเบิกจ่ายแล้ว"), tone: "success" };
-  if (r.status === "finance_sent") return { label: t("ส่งการเงินแล้ว"), tone: "success" };
+  // Track document handoff separately from lecturer approval and payment.
+  if (r.status === "exported")     return { label: t("ส่งออกเอกสารแล้ว รอส่งให้การเงิน"), tone: "success" };
+  if (r.status === "finance_sent") return { label: t("ส่งเอกสารให้การเงินแล้ว"), tone: "success" };
   if (r.status === "skipped")      return { label: t("ข้ามรอบนี้"), tone: "neutral" };
   if (r.status === "staff_reviewed") return { label: t("เจ้าหน้าที่ตรวจแล้ว"), tone: "info" };
   // pending — derive from worklog readiness
@@ -63,7 +63,7 @@ function statusBadge(r: PendingRow, today: string, t: TFn): { label: string; ton
   if ((r.worklog_waiting_lecturer ?? 0) > 0)
     return { label: t("รออาจารย์อนุมัติงาน {n} รายการ", { n: r.worklog_waiting_lecturer }), tone: "info" };
   if (r.worklog_unapproved > 0 && r.worklog_waiting_lecturer === undefined)
-    return { label: t("รออาจารย์อนุมัติงาน {n} รายการ", { n: r.worklog_unapproved }), tone: "warn" };
+    return { label: t("ยังอนุมัติไม่ครบ {n} รายการ", { n: r.worklog_unapproved }), tone: "warn" };
   return { label: t("รอเจ้าหน้าที่ส่งออก"), tone: "info" };
 }
 
@@ -179,7 +179,15 @@ export default function TAReminderPage() {
                               <td className="px-3 py-2">{r.course_name_th}</td>
                               <td className="px-3 py-2 tabular">{t("{h} ชม.", { h: r.worklog_approved_hrs.toFixed(1) })}</td>
                               <td className="px-3 py-2 text-right">
-                                <Chip tone={badge.tone}>{badge.label}</Chip>
+                                {r.status === "pending" && r.worklog_total > 0 && r.starts_on <= today && r.worklog_waiting_ta !== undefined && r.worklog_waiting_lecturer !== undefined
+                                  ? <div className="space-y-1.5 text-left"><WorklogStatusSummary counts={{
+                                    draft: r.is_closed || r.due_date < today ? 0 : Math.max(0, r.worklog_waiting_ta - (r.worklog_rejected ?? 0)),
+                                    submitted: r.worklog_waiting_lecturer,
+                                    rejected: r.is_closed || r.due_date < today ? 0 : (r.worklog_rejected ?? 0),
+                                    approved: Math.max(0, r.worklog_total - r.worklog_unapproved),
+                                    forfeited: r.is_closed || r.due_date < today ? r.worklog_waiting_ta : 0,
+                                  }} />{r.worklog_unapproved === 0 && <Chip tone="info">{t("รอเจ้าหน้าที่ตรวจสอบและส่งออกเอกสาร")}</Chip>}</div>
+                                  : <Chip tone={badge.tone}>{badge.label}</Chip>}
                               </td>
                             </tr>
                             {isOpen && (

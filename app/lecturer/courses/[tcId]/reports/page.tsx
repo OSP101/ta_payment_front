@@ -429,7 +429,7 @@ export default function ReportsPage({ params }: { params: Promise<{ tcId: string
           <EmptyState
             icon={<CalendarCheck size={28} />}
             title={t("ไม่มีรายการรออนุมัติ")}
-            description={t("เมื่อ TA ในวิชานี้ส่งบันทึกเวลา จะปรากฏที่นี่")}
+            description={t("หน้านี้แสดงเฉพาะบันทึกเวลาที่ TA กดส่งอนุมัติแล้ว ฉบับร่างและรายการที่ส่งกลับให้แก้ไขจะยังไม่อยู่ในคิวนี้")}
           />
         </Panel>
       ) : (
@@ -865,9 +865,9 @@ function MonthlyPayPanel({ tcId }: { tcId: string }) {
   const key = tcId ? `/teaching-courses/${tcId}/budget-settlement` : null;
   const { data, mutate: refresh } = useSWR<SettlementView>(key);
   // "approved" = money the approvals have already committed; "forecast" = plus
-  // everything still logged. Forecast by default: it is the number the
-  // lecturer is deciding on while approving.
-  const [basis, setBasis] = useState<"forecast" | "committed">("forecast");
+  // eligible drafts and submitted entries. Start with approved amounts so
+  // an estimate is never mistaken for an approval.
+  const [basis, setBasis] = useState<"forecast" | "committed">("committed");
   // The rule the table is showing. null = the rule the course is set to.
   const [viewMode, setViewMode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -893,7 +893,7 @@ function MonthlyPayPanel({ tcId }: { tcId: string }) {
     showing === other ? data.alternative_forecast
     : basis === "committed" ? data.committed : data.forecast;
   const people = peopleOf(source);
-  if (!people.length) return null;
+  if (!people.length && !peopleOf(data.forecast).length) return null;
   const months = Array.from(new Set(people.flatMap(p => [...p.months.keys()]))).sort();
   const short = !!source?.over_budget;
   const totalPaid = people.reduce((t, p) => t + p.paid, 0);
@@ -952,6 +952,7 @@ function MonthlyPayPanel({ tcId }: { tcId: string }) {
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
         active ? "bg-accent text-accent-foreground" : "bg-surface-secondary text-muted hover:text-foreground"
       }`}
@@ -1012,16 +1013,12 @@ function MonthlyPayPanel({ tcId }: { tcId: string }) {
     <Panel
       className="mb-3"
       title={t("ค่าตอบแทน TA รายเดือน")}
-      description={
-        short
-          ? (showing !== current
-            ? t("ยอดที่แต่ละคนจะได้รับจริงในแต่ละเดือน ตามวิธี “{mode}” (กำลังดูเปรียบเทียบ ยังไม่ได้ใช้)", { mode: t(MODE_LABEL[showing]) })
-            : t("ยอดที่แต่ละคนจะได้รับจริงในแต่ละเดือน ตามวิธี “{mode}”", { mode: t(MODE_LABEL[showing]) }))
-          : t("งบพอ ทุกคนได้รับเต็มตามชั่วโมงที่อนุมัติ")
-      }
+      description={basis === "committed" && showing === current
+        ? t("ยอดจากบันทึกเวลาที่อนุมัติแล้ว และค่าตอบแทนที่ระบบคำนวณอัตโนมัติตามเกณฑ์ ยังไม่ใช่การยืนยันว่าจ่ายเงินแล้ว")
+        : t("ยอดประมาณการ รวมบันทึกเวลาที่อนุมัติแล้ว รออาจารย์ตรวจ และฉบับร่างที่ยังส่งได้ ไม่รวมรายการส่งกลับแก้ไขหรือฉบับร่างที่เลยกำหนด ยอดอาจเปลี่ยนหลังตรวจอนุมัติ")}
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
-          {seg(basis === "forecast" && showing === current, () => { setBasis("forecast"); setViewMode(null); }, t("รวมที่รอพิจารณา"))}
+          {seg(basis === "forecast" && showing === current, () => { setBasis("forecast"); setViewMode(null); }, t("ประมาณการรวมฉบับร่าง"))}
           {seg(basis === "committed" && showing === current, () => { setBasis("committed"); setViewMode(null); }, t("เฉพาะที่อนุมัติแล้ว"))}
           {shortForecast && seg(showing === other, () => setViewMode(other), t("ถ้าใช้ “{mode}”", { mode: t(MODE_LABEL[other]) }))}
         </div>
@@ -1110,6 +1107,7 @@ function MonthlyPayPanel({ tcId }: { tcId: string }) {
           />
         </div>
       )}
+      {!people.length && <p className="mb-3 text-sm text-muted">{t("ยังไม่มียอดจากรายการที่อนุมัติแล้ว เลือกประมาณการรวมฉบับร่างเพื่อดูยอดที่อาจเบิกได้")}</p>}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -1184,8 +1182,9 @@ function MonthlyPayPanel({ tcId }: { tcId: string }) {
         </table>
       </div>
       <p className="mt-2 text-xs text-muted">
-        {t("ยอดตรงกับช่อง “ขอเบิกจ่ายเพียง” ในใบเบิก")}
-        {short && " · " + t("เมื่องบไม่พอ ทุกคนถูกหักเป็นสัดส่วนเท่ากัน ปัดลงเป็นบาทเต็ม")}
+        {t("ยอดนี้ยังไม่ยืนยันการจ่ายเงินจริง ตรวจขั้นตอนเอกสารได้ที่สถานะเบิกจ่ายรายเดือน")}
+        {showing !== current && " · " + t("กำลังเปรียบเทียบวิธีแบ่งงบ ยังไม่ได้เปลี่ยนวิธีที่ใช้จริง")}
+        {short && " · " + t(MODE_BLURB[showing])}
       </p>
 
     </Panel>

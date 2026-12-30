@@ -11,6 +11,7 @@ import {
   SubmissionTimeline,
   type SubmissionTimelineData,
 } from "./SubmissionTimeline";
+import { WorklogStatusSummary } from "./WorklogStatusSummary";
 import { msg, useI18n, type TFn } from "../lib/i18n/client";
 
 // One (TA × period) row on the course-level submission-timeline endpoint.
@@ -20,13 +21,15 @@ type ActionKind = "finance-send";
 
 const STATUS_LABEL: Record<Row["status"], string> = {
   pending:      msg("รอดำเนินการ"),
-  exported:     msg("ส่งออกแล้ว รอส่งการเงิน"),
-  finance_sent: msg("ส่งการเงินแล้ว"),
+  staff_reviewed: msg("เจ้าหน้าที่ตรวจแล้ว รอส่งออกเอกสาร"),
+  exported:     msg("ส่งออกเอกสารแล้ว รอส่งให้การเงิน"),
+  finance_sent: msg("ส่งเอกสารให้การเงินแล้ว"),
   skipped:      msg("ข้าม"),
 };
 type Tone = "brand" | "warn" | "success" | "neutral" | "info";
 const STATUS_TONE: Record<Row["status"], Tone> = {
   pending:      "warn",
+  staff_reviewed: "info",
   exported:     "brand",
   finance_sent: "success",
   skipped:      "neutral",
@@ -39,10 +42,16 @@ function statusBadge(row: Row, t: TFn): { label: string; tone: Tone } {
   if (row.status !== "pending") {
     return { label: t(STATUS_LABEL[row.status]), tone: STATUS_TONE[row.status] };
   }
+  const c = row.worklog_counts;
+  if (c) {
+    if (c.draft + c.submitted + c.rejected > 0) return { label: t("ยังดำเนินการไม่ครบ"), tone: "neutral" };
+    if (c.approved > 0) return { label: t("รอเจ้าหน้าที่ตรวจสอบและส่งออกเอกสาร"), tone: "info" };
+    return { label: t("ไม่มีรายการที่ส่งอนุมัติในเดือนนี้"), tone: "neutral" };
+  }
   const total = row.worklog_total ?? 0;
   const unapproved = row.worklog_unapproved ?? 0;
   if (total === 0)      return { label: t("ไม่มีรายการเดือนนี้"), tone: "neutral" };
-  if (unapproved > 0)   return { label: t("รออาจารย์อนุมัติงาน {n} รายการ", { n: unapproved }), tone: "warn" };
+  if (unapproved > 0)   return { label: t("ยังอนุมัติไม่ครบ {n} รายการ", { n: unapproved }), tone: "warn" };
   return { label: t("รอเจ้าหน้าที่ส่งออก"), tone: "info" };
 }
 
@@ -183,7 +192,7 @@ export function CourseSubmissionPanel({
   }
 
   return (
-    <Panel title={title} padded={false}>
+    <Panel className="min-w-0 w-full" title={title} description={t("แยกจำนวนตามสถานะจริงของบันทึกเวลา รายการที่ TA ยังไม่ส่งหรือถูกส่งกลับจะไม่อยู่ในคิวอนุมัติของอาจารย์")} padded={false}>
       <Accordion allowsMultipleExpanded className="w-full">
         {groups.map(g => {
           // Count months this viewer's role can currently act on, so the
@@ -237,7 +246,11 @@ export function CourseSubmissionPanel({
                                 <td className="px-3 py-2">
                                   {(() => {
                                     const b = statusBadge(row, t);
-                                    return <Chip tone={b.tone}>{b.label}</Chip>;
+                                    return <div className="space-y-1.5">
+                                      {row.worklog_counts && <WorklogStatusSummary counts={row.worklog_counts} />}
+                                      {(!row.worklog_counts || row.status !== "pending" || (row.worklog_counts.approved > 0 && row.worklog_counts.draft + row.worklog_counts.submitted + row.worklog_counts.rejected === 0)) && <Chip tone={b.tone}>{b.label}</Chip>}
+                                      {row.worklog_counts && row.worklog_total === 0 && <span className="text-ink-2">{t("ไม่มีรายการเดือนนี้")}</span>}
+                                    </div>;
                                   })()}
                                 </td>
                                 <td className="px-3 py-2 text-right pr-4">

@@ -2,6 +2,7 @@
 import { Check, Clock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Tip } from "./ui";
+import { WorklogStatusSummary, type WorklogCounts } from "./WorklogStatusSummary";
 import { useI18n } from "../lib/i18n/client";
 
 // Timeline shape returned by GET /submission-periods/:id/courses/:tcId/tas/:taId/timeline
@@ -17,7 +18,8 @@ export interface SubmissionTimelineData {
   teaching_course_id?: string;
   course_code?: string;
   course_name_th?: string;
-  status: "pending" | "exported" | "finance_sent" | "skipped";
+  status: "pending" | "staff_reviewed" | "exported" | "finance_sent" | "skipped";
+  worklog_counts?: WorklogCounts;
   worklog_total?: number;
   worklog_unapproved?: number;
   exported_at?: string | null;
@@ -37,7 +39,9 @@ export interface SubmissionTimelineData {
 function rankOf(d: SubmissionTimelineData): number {
   if (d.status === "finance_sent") return 3;
   if (d.status === "exported") return 2;
-  const ready = (d.worklog_total ?? 0) > 0 && (d.worklog_unapproved ?? 0) === 0;
+  const c = d.worklog_counts;
+  const ready = c ? c.approved > 0 && c.draft + c.submitted + c.rejected === 0
+    : (d.worklog_total ?? 0) > 0 && (d.worklog_unapproved ?? 0) === 0;
   return ready ? 1 : 0;
 }
 
@@ -73,7 +77,7 @@ export function SubmissionTimeline({
   const steps: Step[] = [
     {
       key: "approved",
-      label: t("อาจารย์อนุมัติบันทึกเวลาครบทุกรายการ"),
+      label: rank >= 1 ? t("อาจารย์อนุมัติรายการที่ส่งแล้วครบ") : t("ส่งและตรวจบันทึกเวลา"),
     },
     {
       key: "exported",
@@ -83,7 +87,7 @@ export function SubmissionTimeline({
     },
     {
       key: "finance_sent",
-      label: t("ส่งเบิกจ่ายที่การเงิน"),
+      label: t("ส่งเอกสารให้การเงิน"),
       signer: data.finance_sent_name,
       at: data.finance_sent_at,
       comment: data.finance_note,
@@ -110,6 +114,11 @@ export function SubmissionTimeline({
           )}
         </div>
       )}
+      {data.worklog_counts && <div className="px-4 pt-3">
+        <WorklogStatusSummary counts={data.worklog_counts} />
+        {data.worklog_counts.draft > 0 && <p className="mt-2 text-xs text-ink-2">{t("รายการที่ TA ยังไม่ส่งจะยังไม่ปรากฏในคิวอนุมัติของอาจารย์")}</p>}
+        {data.worklog_counts.rejected > 0 && <p className="mt-2 text-xs text-ink-2">{t("TA ต้องแก้ไขและส่งอนุมัติอีกครั้ง รายการจึงจะกลับเข้าคิวอาจารย์")}</p>}
+      </div>}
       <ol className="relative px-4 py-3 space-y-4">
         {steps.map((step, idx) => {
           const done = idx + 1 <= rank;
